@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.709] - 2026-12-01
+
+### Changed
+- Claude plugin 1.1.2: the logo is one file at the plugin root (`logo.png`), where the manifest `icon` path `./logo.png` points; the copy inside `.claude-plugin/` is removed.
+
 ## [6.59.708] - 2026-12-01
 
 ### Added
