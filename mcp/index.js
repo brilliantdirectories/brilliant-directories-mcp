@@ -3169,12 +3169,34 @@ async function webPageReplacePrepare(config, args) {
   return { replaced: plan.replaced, undo: { seo_id: Number(id), replace: plan.undo.map((u) => { const x = Object.assign({}, u); delete x.field; return x; }) }, fields: ["content"], sent: plan.fields, orig: { content: String(row.content === null || row.content === undefined ? "" : row.content) } };
 }
 
+// updatePostType `replace`: BD's read returns master code for fields the site never saved, and BD resets a group's
+// unsent fields to master, so each touched group is sent whole, its other fields as read.
+const PT_CODE_GROUPS = [["category_header", "search_results_div", "category_footer"], ["profile_header", "profile_results_layout", "profile_footer"]];
+async function postTypeReplacePrepare(config, args) {
+  const id = args.data_id;
+  if (id === undefined || id === null || !/^\d+$/.test(String(id))) return { problems: ["replace needs data_id."] };
+  if (Array.isArray(args.replace)) for (const f of POST_TYPE_CODE_BUNDLE) if (Object.prototype.hasOwnProperty.call(args, f) && args.replace.some((e) => e && e.field === f)) return { problems: [`${f}: send the whole field or replace entries for it, not both.`] };
+  let r = null;
+  try { r = await makeRequest(config, "GET", `/api/v2/data_categories/get/${id}`, null, null); } catch { r = null; }
+  const row = r && r.status === 200 && r.body && r.body.status === "success" ? (Array.isArray(r.body.message) ? r.body.message[0] : r.body.message) : null;
+  if (!row || typeof row !== "object" || !row.data_id) return { problems: [`Post type ${id} could not be read; replace needs the stored code.`] };
+  const plan = dsfReplacePlan(row, args.replace, POST_TYPE_CODE_BUNDLE);
+  if (plan.problems) return plan;
+  delete args.replace;
+  Object.assign(args, plan.fields);
+  const orig = {};
+  for (const f of Object.keys(plan.fields)) orig[f] = String(row[f] === null || row[f] === undefined ? "" : row[f]);
+  const mates = [];
+  for (const g of PT_CODE_GROUPS) if (g.some((f) => f in plan.fields)) for (const f of g) if (!Object.prototype.hasOwnProperty.call(args, f) && typeof row[f] === "string") { args[f] = row[f]; mates.push(f); }
+  return { replaced: plan.replaced, undo: { data_id: Number(id), replace: plan.undo }, fields: Object.keys(plan.fields), drop: Object.keys(plan.fields).concat(mates), sent: plan.fields, orig };
+}
+
 // A guard that rewrote a replaced field (sanitising, class fixes) makes the planned undo stale: undo then covers what
 // was actually sent, one entry per field.
 function replaceUndoAsSent(rp, args) {
   const changed = rp.fields.filter((f) => args && typeof args[f] === "string" && args[f] !== rp.sent[f]);
   if (!changed.length) return rp.undo;
-  const key = rp.undo.seo_id !== undefined ? "seo_id" : "widget_id";
+  const key = rp.undo.seo_id !== undefined ? "seo_id" : rp.undo.data_id !== undefined ? "data_id" : "widget_id";
   const list = rp.fields.map((f) => {
     const u = dsfDiffUndo(f, rp.orig[f], typeof args[f] === "string" ? args[f] : rp.sent[f]);
     if (key === "seo_id") delete u.field;
@@ -11049,6 +11071,11 @@ async function main() {
         if (rp.problems) return { content: [{ type: "text", text: JSON.stringify({ status: "refused", problems: rp.problems }) }], isError: true };
         _widgetReplace = rp;
       }
+      if (name === "updatePostType" && args && typeof args === "object" && args.replace !== undefined) {
+        const rp = await postTypeReplacePrepare(config, args);
+        if (rp.problems) return { content: [{ type: "text", text: JSON.stringify({ status: "refused", problems: rp.problems }) }], isError: true };
+        _widgetReplace = rp;
+      }
       if (/^(create|update)(Widget|WebPage)$/.test(name) && args && typeof args === "object") {
         const yt = ytAutoplayLazy(args, _widgetReplace && _widgetReplace.orig);
         if (yt) return { content: [{ type: "text", text: JSON.stringify({ status: "refused", problems: [yt] }) }], isError: true };
@@ -11820,7 +11847,7 @@ async function main() {
         if (off) result.body.message = off;
       }
       if (_widgetReplace && result.body && typeof result.body === "object" && result.body.status === "success") {
-        const drop = (row) => { if (row && typeof row === "object") for (const f of _widgetReplace.fields) delete row[f]; };
+        const drop = (row) => { if (row && typeof row === "object") for (const f of _widgetReplace.drop || _widgetReplace.fields) delete row[f]; };
         if (Array.isArray(result.body.message)) result.body.message.forEach(drop);
         else drop(result.body.message);
         result.body.replaced = _widgetReplace.replaced;

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.707] - 2026-12-01
+
+### Added
+- `updatePostType` accepts `replace` (`[{field, find, with, nth?, all?}]`) on its eight code fields, like `updateWidget` and `updateWebPage`: a small code edit no longer resends the field, and the rest of the field's code group is sent for you. Hosted Worker 3.14.78.
+
 ## [6.59.706] - 2026-12-01
 
 ### Added
