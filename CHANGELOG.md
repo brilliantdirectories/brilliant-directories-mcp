@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.710] - 2026-12-01
+
+### Changed
+- Claude plugin 1.1.3: `category` is removed from `.claude-plugin/plugin.json`; it belongs to the marketplace entry, which already carries it. `claude plugin validate --strict` (Claude Code 2.1.334) now passes with no warnings.
+
 ## [6.59.709] - 2026-12-01
 
 ### Changed
