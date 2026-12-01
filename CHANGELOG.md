@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.706] - 2026-12-01
+
+### Added
+
+- `updatePostType` accepts `profile_sidebar`, the sidebar of a post type's detail pages (empty = no sidebar, cleared with `_clear_fields`).
+
 ## [6.59.705] - 2026-11-30
 
 ### Added

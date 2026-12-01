@@ -5203,6 +5203,10 @@
                     "type": "string",
                     "description": "Sidebar to display on search-results pages. Valid values: `\"\"` (no sidebar), a Master Default Sidebar, or a custom sidebar `name` from `listSidebars`. See **Rule: Sidebars** for the canonical Master Default list and selection workflow.\n\n**Semantic equivalent of `form_name` on WebPages** - different variable name, same value set. Default on Member Listings: `Member Search Result`."
                   },
+                  "profile_sidebar": {
+                    "type": "string",
+                    "description": "Sidebar on this post type's detail pages (one post, e.g. `/events/<post>`). Same value set as `category_sidebar`; empty = no sidebar (clear with `_clear_fields`). Not used by Member Listings."
+                  },
                   "sidebar_search_module": {
                     "type": "string",
                     "description": "Widget name for the search module inside the sidebar. Must match an existing widget on the site - not server-enforced, BD ships new ones in core releases. Common values: `Bootstrap Theme - Search Module - Keyword_Location` (Member Listings default), `No Search Module - None` (disables), `Bootstrap Theme - Search Module - Keyword Only`, `Bootstrap Theme - Search Module - Local Radius Search`, `Bootstrap Theme - Search Module - Top Category Only`, `Bootstrap Theme - Search Module - Top_Category_Location`, `Bootstrap Theme - Search Module - Top_Sub_Category`, plus Dynamic Category Filter set and post-search variants.\n\nIf unsure which is valid on THIS site, enumerate via `listWidgets` and match by `widget_name`. Also: the `category_sidebar` chosen must contain the `Bootstrap Theme - Search Module - Dynamic Sidebar Search` host widget for the module to render."
