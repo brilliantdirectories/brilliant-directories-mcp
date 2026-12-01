@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.708] - 2026-12-01
+
+### Added
+- Claude plugin 1.1.1: the plugin manifests carry the logo (`icon`) and the documentation, support, privacy policy and terms of service links for the directory listing.
+
 ## [6.59.707] - 2026-12-01
 
 ### Added

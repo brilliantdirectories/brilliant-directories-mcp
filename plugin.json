@@ -1,7 +1,12 @@
 {
   "name": "brilliant-directories-mcp",
-  "version": "6.59.707",
+  "version": "6.59.708",
   "description": "Official MCP server for Brilliant Directories — manage members, posts, leads, reviews, and more.",
+  "icon": "./logo.png",
+  "documentationUrl": "https://support.brilliantdirectories.com/support/solutions",
+  "supportUrl": "https://www.brilliantdirectories.com/contact",
+  "privacyPolicyUrl": "https://www.brilliantdirectories.com/privacy-policy",
+  "termsOfServiceUrl": "https://www.brilliantdirectories.com/terms",
   "author": {
     "name": "Brilliant Directories",
     "url": "https://github.com/brilliantdirectories"
