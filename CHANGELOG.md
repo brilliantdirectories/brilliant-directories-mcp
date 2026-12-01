@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.705] - 2026-11-30
+
+### Added
+- `updatePostType` accepts `search_priority_flag` (`0`/`1`) and `search_results_start_view` (`0` design settings rule, `1` list, `2` grid, `3` map) for post types.
+
+### Changed
+- `updatePostType`: `category_order_by` lists the post sort values (`publish-desc`, `publish-asc`, `price-asc`, `price-desc`, `group-id-asc`, `group-id-desc`), and the description says every post type's search results page takes its sidebar, search module, mobile sidebar position, sort order and start view from the post type.
+- Hosted Worker 3.14.76: `createWebPage`, `updateWebPage`, `createWidget`, `updateWidget` and `updatePostType` reply as soon as the save lands and run the cache refresh after the reply (before: each call waited 3 to 6.5 s for it). The result carries `auto_cache_refresh: "scheduled"`, as the npm build already reports. BD serves these saves from the moment of the write, measured with a raw write and a public fetch on a dev and a production site. Menu tools and `deleteWidget` still wait for the refresh: those are served only after it.
+- Hosted Worker 3.14.77: `updatePageCss` replies when the CSS is stored and read back, and runs the cache refresh after the reply (before: it waited about 4.5 s for it). The result carries `auto_cache_refresh: "scheduled"`. Page CSS is served from the moment of the write, measured on a dev and a production site.
+
 ## [6.59.704] - 2026-11-23
 
 ### Added
