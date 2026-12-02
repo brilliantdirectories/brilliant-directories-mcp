@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.711] - 2026-12-02
+
+### Changed
+- `updatePostType`: a code group sent in part is completed from the stored post type, so the unsent fields of that group are no longer reset to master. The call is refused when the stored post type cannot be read.
+- `updateWebPage` `replace`: works on `content`, `content_css`, `content_head` and `content_footer_html`. An entry with no `field` goes to the one field that holds its `find`.
+- `createFormField` is refused on a form the site has no copy of, where the new field would replace BD's fields in lists and emails without showing on the form.
+- Custom content on a search results page defaults to `custom_html_placement=0` (Inside Tab) unless the user names another position.
+- A long text whose line breaks arrive escaped twice is saved with real line breaks.
+- An add-on widget id in `getAddOnInfo(...)` that is not 32 characters is refused before the save.
+- `updatePageCss` error messages for HTTP 401, 403 and 429 say what to do.
+- Instructions: how plan form fields print on the public profile; plan image toggles are read one key per call.
+
+### Fixed
+- `bd-skill-content.zip` rebuilt so its files match the loose skill files byte for byte (line endings only, no text change).
+
 ## [6.59.710] - 2026-12-01
 
 ### Changed

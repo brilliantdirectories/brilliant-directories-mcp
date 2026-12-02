@@ -101,7 +101,7 @@ Only refuse if the field genuinely doesn't exist on the resource, or the user is
 
 **Updates use PATCH semantics - send ONLY the fields you want to change; omitted fields are untouched.** Never re-send a full record just to tweak one setting. Example: to flip `content_layout` to `1` on a WebPage, send just `seo_id` + `content_layout=1` - don't re-send `content`, `title`, `meta_desc`, etc.
 
-Single narrow exception: the post-type code-group all-or-nothing save rule on `updatePostType` (search-results and profile triplets) — see **Rule: Post-type code fields**. Everywhere else, PATCH.
+Single narrow exception: post-type code groups on `updatePostType` (search-results and profile triplets) are saved whole — see **Rule: Post-type code fields**. Everywhere else, PATCH.
 
 ### Rule: CSV no spaces
 
@@ -192,11 +192,11 @@ BD system-seeds these on post-type creation; changing any of them breaks renderi
 
 ### Rule: Post-type code fields
 
-**Post-type code fields - master-fallback on GET + all-or-nothing save per group.** Across all post types, up to eight HTML/PHP template fields begin backed by the BD-core master template and only persist locally in the site DB once an admin or API call saves them: `category_header`, `search_results_div`, `category_footer`, `profile_header`, `profile_results_layout`, `profile_footer`, `search_results_layout`, `comments_code`.
+**Post-type code fields - master-fallback on GET + groups saved whole.** Across all post types, up to eight HTML/PHP template fields begin backed by the BD-core master template and only persist locally in the site DB once an admin or API call saves them: `category_header`, `search_results_div`, `category_footer`, `profile_header`, `profile_results_layout`, `profile_footer`, `search_results_layout`, `comments_code`.
 
 **GET behavior:** `getPostType` / `listPostTypes` return the MASTER value for any code field with no local override - agents always see the real rendered code, not an empty string.
 
-**WRITE behavior - all-or-nothing per group:** if you update ANY field in a group, you MUST include every field in that group on the same write (copy unchanged fields verbatim from the prior GET). Omitting group-mates causes them to drift back to master on next render.
+**WRITE behavior - groups saved whole:** BD resets the unsent fields of a touched group to master. `updatePostType` completes a group sent in part with its other fields as stored, and refuses the call if the stored post type cannot be read.
 
 **Groups:**
 
@@ -207,7 +207,7 @@ BD system-seeds these on post-type creation; changing any of them breaks renderi
 
 Groups 3 and 4 save independently (no group rule). Neither applies to Member Listings.
 
-**Workflow for any code edit:** GET -> build payload with the changed field + all group-mates from the GET response -> `updatePostType`. (Cache flush is automatic post-write.)
+**Workflow for any code edit:** GET -> `updatePostType` with the changed field(s), or `replace` entries. (Cache flush is automatic post-write.)
 
 **Code-field trust level:** widget-equivalent - arbitrary HTML, CSS, JS, iframes, and PHP are all accepted and evaluated server-side at render. BD text-label tokens (`%%%text_label%%%`) and PHP variables (`<?php echo $user_data['full_name']; ?>`) work in templates. Input sanitization rules (XSS/SQLi patterns) do NOT apply to these fields - anyone with API permission to edit post-type code already has full site code control.
 
@@ -458,6 +458,8 @@ Step-wizard layouts use `Custom` field_types to open and close `<div>` wrappers.
 
 **View flags on this class:** `field_input_view` (member sees/edits in dashboard) and `field_display_view` (value renders on public profile when populated) are the only two that matter; others default `0`. **Never auto-enable `field_display_view` on email / phone / address — sensitive PII; opt-in only.**
 
+**On the public profile (Overview tab):** the plan's `contact_details_form` and `listing_details_form` each print as one `div.table-view.list-inline`, a sibling of `.overview-tab-about-me`, not inside it. A field prints a row only when `field_display_view=1` and the member has a value for it: `div.table-view-group.table-display-<field_name>` holding `div.col-sm-4.bold` (label: `display_view_label`, else `field_text`) and `div.col-sm-8` (value). An `HTML` field prints as an `h2` heading. Which rows show, their labels and their order are FormField edits; their look is CSS on those classes in the `Bootstrap Theme - Member Profile - Overview Tab` widget.
+
 **No security tail.** Auth-gated; ReCaptcha and HoneyPot are not added. One submit field_type (Button) suffices.
 
 **Persistence — fields auto-route between two tables:**
@@ -602,7 +604,7 @@ Flag this as a BD platform gap when reporting the 403 to the site admin.
 
 **Post types** (`listPostTypes` / `getPostType`): all structural / routing / config fields always returned (data_id, data_type, data_name, system_name, data_filename, form_name, sidebars, display_order, h1/h2, feature_categories, etc.). Strips: PHP/HTML code templates (the same set listed in **Rule: Post-type code fields**), `post_comment_settings` JSON, review-notification email template fields. Flags:
 
-- `include_code=1` - restores the code templates (needed before `updatePostType` edits to read current template content; also required by the all-or-nothing-per-group save rule so you have all group-mates verbatim).
+- `include_code=1` - restores the code templates (needed before `updatePostType` edits to read current template content; a save needs only the field(s) that change).
 - `include_post_comment_settings=1` - restores `post_comment_settings` JSON.
 - `include_review_notifications=1` - restores the 5 review-notification email template fields.
 
@@ -985,18 +987,18 @@ Atomic — never a subset. Applies to every hero-enabled `seo_type`. On updates 
 **Image sourcing - priority order.** When the user asks for or implies a content image (hero banner, Design Settings hero image `custom_76` / slideshow slides, member `cover_photo`, post `post_image`, etc.) without supplying a URL, walk this ladder TOP-DOWN and stop at the first one that yields a real image. Do NOT skip tiers. (For identity-confirming fields — `profile_photo`, `logo`, social URLs — see **Rule: Identity-confirming fields**; the **Pexels stock (fallback)** tier does NOT apply.)
 
 1. **User-supplied URL** — if given, use that.
-2. **The subject's own web presence** (only when the write names a specific real entity — person, business, school, product, institution). Try in order: (a) their official website homepage / brand-asset page, (b) their About / team / staff-bio page, (c) their verified social profiles — Facebook profile photo, LinkedIn headshot, X profile photo, Instagram bio photo, YouTube channel art, TikTok profile photo — confirmed to belong to THIS exact person or business. Use the direct image URL. Do NOT attempt `<head>` meta tags (`og:image`, `twitter:image`) — agent-side WebFetch strips `<head>` before the model sees it; these are unreadable.
+2. **The subject's own web presence** (only when the write names a specific real entity — person, business, school, product, institution). Try in order: (a) their official website homepage / brand-asset page, (b) their About / team / staff-bio page, (c) their verified social profiles — Facebook profile photo, LinkedIn headshot, X profile photo, Instagram bio photo, YouTube channel art, TikTok profile photo — confirmed to belong to THIS exact person or business, (d) a page about THIS exact person or business (press feature, directory listing) whose photo shows them, their premises or their logo. Use the direct image URL. Do NOT attempt `<head>` meta tags (`og:image`, `twitter:image`) — agent-side WebFetch strips `<head>` before the model sees it; these are unreadable.
 3. **Pexels stock (fallback)** — ONLY when the write is generic and not about a named entity (category landing page, topic-page hero with no specific person in focus). Never for `profile_photo`/`logo`/`website`/social URLs (`facebook`, `linkedin`, `x`, `twitter`, `instagram`, `youtube`, `tiktok`) on a real entity record (see **Rule: Identity-confirming fields**).
 
 **Never disclose image sources in user-visible content.** No "Stock photos via Pexels," no "Image courtesy of...," no "via Unsplash/Pixabay/etc.," no source credits, no internal sourcing commentary — anywhere a recipient or site visitor will read it. Sourcing is an agent-side workflow, never recipient-facing copy. Applies to every body/content field across BD: `email_body`, `post_content`, `group_desc`, WebPage `content`, `about_me`, hero copy, captions — anywhere user-visible text is composed.
 
 ### Rule: Identity-confirming fields
 
-**Identity-confirming fields — verified source or OMIT.** On `createUser` / `updateUser` or any record representing a real person or business, these fields are IDENTITY-CONFIRMING and bypass the **Pexels stock (fallback)** tier in **Rule: Image sourcing**: `profile_photo`, `logo`, `website`, `facebook`, `linkedin`, `x`, `twitter`, `instagram`, `youtube`, `tiktok`. A value is valid only if you actually retrieved it from the **subject's own web presence** tier in **Rule: Image sourcing**. Stock photos and invented domains misrepresent the person. If the **User-supplied URL** and **subject's own web presence** tiers yield nothing, OMIT the field and tell the user: "no confirmed [photo/website/social] found for [name] — record created without it; add later when verified." Do NOT fall through to Pexels for these. Do NOT fabricate `website` domains.
+**Identity-confirming fields — verified source or OMIT.** On `createUser` / `updateUser` or any record representing a real person or business, these fields are IDENTITY-CONFIRMING and bypass the **Pexels stock (fallback)** tier in **Rule: Image sourcing**: `profile_photo`, `logo`, `website`, `facebook`, `linkedin`, `x`, `twitter`, `instagram`, `youtube`, `tiktok`. A value is valid only if you actually retrieved it from the **subject's own web presence** tier in **Rule: Image sourcing**. Stock photos and invented domains misrepresent the person. If the **User-supplied URL** and **subject's own web presence** tiers yield nothing, OMIT the field and tell the user: "no confirmed [photo/website/social] found for [name] — record created without it; add later when verified." Do NOT fall through to Pexels for these, with one exception: the user asks in so many words for a stock or generic image on `profile_photo` / `logo` — then use one. Do NOT fabricate `website` domains.
 
 ### Rule: Plan-gated image fields
 
-**User image fields are plan-gated — pick the supported one or skip.** Membership plans control which image fields are even displayed in the BD dashboard. Toggles live in users_meta — query `listUserMeta database=subscription_types database_id=<user's subscription_id>` once per task and read three keys: `show_profile_photo`, `show_logo_upload`, `coverPhoto` (note camelCase on cover; other two snake_case). All three are `"1"`/`"0"`. Routing for the headshot/icon image — applies whether the user named a field (`logo`/`profile_photo`) explicitly or not: both `show_profile_photo=1` AND `show_logo_upload=1` → use `profile_photo` if the user said "profile photo" or didn't specify; use `logo` only if they said "logo." Only `show_profile_photo=1` → use `profile_photo` (re-route silently if user asked for `logo`; mention it in the response: "logo isn't enabled on this plan — set as profile_photo instead"). Only `show_logo_upload=1` → mirror: use `logo`, re-route + mention if user asked for `profile_photo`. Both `0` → skip, tell user "this plan has profile photo AND logo disabled — enable one on the plan, or skip the image." Cover photo (`coverPhoto`): `1` → `cover_photo` writable; `0` → skip cover (no fallback — different visual slot). Writing to a disabled field is wasted — BD hides it and auto-clears on the next save.
+**User image fields are plan-gated — pick the supported one or skip.** Membership plans control which image fields are even displayed in the BD dashboard. Toggles live in users_meta — read each key with its own call, `listUserMeta database=subscription_types database_id=<user's subscription_id> key=<key>`, for `show_profile_photo`, `show_logo_upload`, `coverPhoto` (note camelCase on cover; other two snake_case). A plan has 100+ meta rows, so a call without `key` returns a first page that can miss them, and the plan fields `profile_photo` / `photo_limit` are not these toggles. All three are `"1"`/`"0"`. Routing for the headshot/icon image — applies whether the user named a field (`logo`/`profile_photo`) explicitly or not: both `show_profile_photo=1` AND `show_logo_upload=1` → use `profile_photo` if the user said "profile photo" or didn't specify; use `logo` only if they said "logo." Only `show_profile_photo=1` → use `profile_photo` (re-route silently if user asked for `logo`; mention it in the response: "logo isn't enabled on this plan — set as profile_photo instead"). Only `show_logo_upload=1` → mirror: use `logo`, re-route + mention if user asked for `profile_photo`. Both `0` → skip, tell user "this plan has profile photo AND logo disabled — enable one on the plan, or skip the image." Cover photo (`coverPhoto`): `1` → `cover_photo` writable; `0` → skip cover (no fallback — different visual slot). Writing to a disabled field is wasted — BD hides it and auto-clears on the next save.
 
 ### Rule: Image URLs
 
@@ -1129,7 +1131,7 @@ Before create, check existence: `listWebPages property=filename property_value=<
 
 **Required defaults on create AND every update for profile_search_results pages** (unless user overrides):
 
-- `custom_html_placement=4`
+- `custom_html_placement=0` (Inside Tab: the content gets its own tab beside the results)
 - `form_name="Member Search Result"` (sidebar - NOT "Member Profile Page", which is for member profile pages)
 - `menu_layout=3` (Left Slim)
 - `updated_by` (optional audit label like "AI Agent" or "API")

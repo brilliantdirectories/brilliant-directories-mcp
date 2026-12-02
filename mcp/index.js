@@ -1355,16 +1355,9 @@ function pcssPlan(R, entries, keepOld) {
 
 function pcssHttpError(result) {
   if (!result) return "No response from the site.";
-  const raw = typeof result.body === "string" ? result.body : JSON.stringify(result.body);
-  if (result.status === 429) {
-    const retryHint = result.retryAfter
-      ? `Server asked you to wait at least ${result.retryAfter} seconds (Retry-After header).`
-      : `No Retry-After header - wait at least 60 seconds before retrying (BD's default window).`;
-    return `Rate limit exceeded (HTTP 429). ${retryHint} BD default is 100 req/60s per API key. Server response: ${raw}`;
-  }
-  if (result.status === 401 || result.status === 403) {
-    return `Authentication failed (HTTP ${result.status}). The API key is invalid, revoked, or lacks permission for this endpoint. Verify with: npx brilliant-directories-mcp --verify --api-key KEY --url URL. Server response: ${raw}`;
-  }
+  if (result.status === 429) return "Rate limit exceeded (HTTP 429). Wait 60 seconds before retrying.";
+  if (result.status === 403) return "Permission denied for updatePageCss (HTTP 403). Fix in BD Admin → Developer Hub: edit the API key → Permissions → enable the Web Pages get and update endpoints → Save.";
+  if (result.status === 401) return "API key error (HTTP 401). Verify the key in BD Admin → Developer Hub, then retry.";
   return null;
 }
 
@@ -3150,23 +3143,32 @@ function dsfReplacePlan(row, list, fields = DSF_REPLACE_FIELDS) {
   return { fields: cur, replaced, undo };
 }
 
-// updateWebPage `replace`: the stored `content` with the substitutions applied is sent as the whole field, so every
-// updateWebPage guard and sanitiser runs exactly as if the caller had sent it.
+// updateWebPage `replace`: each touched code field is sent whole with the substitutions applied, so every updateWebPage
+// guard and sanitiser runs exactly as if the caller had sent it. An entry with no field is for the one field that holds
+// its find; content when none or several do.
+const WP_REPLACE_FIELDS = ["content", "content_css", "content_head", "content_footer_html"];
 async function webPageReplacePrepare(config, args) {
   const id = args.seo_id;
   if (id === undefined || id === null || !/^\d+$/.test(String(id))) return { problems: ["replace needs seo_id."] };
-  if (Object.prototype.hasOwnProperty.call(args, "content")) return { problems: ["content: send the whole field or replace entries, not both."] };
-  if (!Array.isArray(args.replace)) return { problems: ["replace takes 1 to 20 entries: [{find, with, nth?, all?}]."] };
-  if (args.replace.some((e) => e && typeof e === "object" && e.field !== undefined && e.field !== "content")) return { problems: ["replace on a WebPage changes content only."] };
+  if (!Array.isArray(args.replace)) return { problems: ["replace takes 1 to 20 entries: [{field, find, with, nth?, all?}]."] };
   let r = null;
   try { r = await makeRequest(config, "GET", `/api/v2/list_seo/get/${id}`, null, null); } catch { r = null; }
   const row = r && r.status === 200 && r.body && r.body.status === "success" ? (Array.isArray(r.body.message) ? r.body.message[0] : r.body.message) : null;
-  if (!row || typeof row !== "object" || !row.seo_id) return { problems: [`WebPage ${id} could not be read; replace needs the stored content.`] };
-  const plan = dsfReplacePlan({ content: row.content }, args.replace.map((e) => (e && typeof e === "object" && !Array.isArray(e) ? Object.assign({ field: "content" }, e) : e)), ["content"]);
+  if (!row || typeof row !== "object" || !row.seo_id) return { problems: [`WebPage ${id} could not be read; replace needs the stored code.`] };
+  const text = (f) => String(row[f] === null || row[f] === undefined ? "" : row[f]);
+  const list = args.replace.map((e) => {
+    if (!e || typeof e !== "object" || Array.isArray(e) || e.field !== undefined) return e;
+    const hit = typeof e.find === "string" && e.find ? WP_REPLACE_FIELDS.filter((f) => text(f).includes(e.find)) : [];
+    return Object.assign({ field: hit.length === 1 ? hit[0] : "content" }, e);
+  });
+  for (const f of WP_REPLACE_FIELDS) if (Object.prototype.hasOwnProperty.call(args, f) && list.some((e) => e && e.field === f)) return { problems: [`${f}: send the whole field or replace entries for it, not both.`] };
+  const plan = dsfReplacePlan(row, list, WP_REPLACE_FIELDS);
   if (plan.problems) return plan;
   delete args.replace;
-  args.content = plan.fields.content;
-  return { replaced: plan.replaced, undo: { seo_id: Number(id), replace: plan.undo.map((u) => { const x = Object.assign({}, u); delete x.field; return x; }) }, fields: ["content"], sent: plan.fields, orig: { content: String(row.content === null || row.content === undefined ? "" : row.content) } };
+  Object.assign(args, plan.fields);
+  const orig = {};
+  for (const f of Object.keys(plan.fields)) orig[f] = text(f);
+  return { replaced: plan.replaced, undo: { seo_id: Number(id), replace: plan.undo }, fields: Object.keys(plan.fields), sent: plan.fields, orig };
 }
 
 // updatePostType `replace`: BD's read returns master code for fields the site never saved, and BD resets a group's
@@ -3189,6 +3191,37 @@ async function postTypeReplacePrepare(config, args) {
   const mates = [];
   for (const g of PT_CODE_GROUPS) if (g.some((f) => f in plan.fields)) for (const f of g) if (!Object.prototype.hasOwnProperty.call(args, f) && typeof row[f] === "string") { args[f] = row[f]; mates.push(f); }
   return { replaced: plan.replaced, undo: { data_id: Number(id), replace: plan.undo }, fields: Object.keys(plan.fields), drop: Object.keys(plan.fields).concat(mates), sent: plan.fields, orig };
+}
+
+// updatePostType with whole code fields: a group sent in part is completed from the stored post type, because BD resets
+// the unsent fields of a touched group to master. A field named in _clear_fields counts as sent.
+async function postTypeGroupFill(config, args) {
+  const cleared = Array.isArray(args._clear_fields) ? args._clear_fields : [];
+  const has = (f) => Object.prototype.hasOwnProperty.call(args, f) || cleared.includes(f);
+  const missing = [];
+  for (const g of PT_CODE_GROUPS) if (g.some(has)) for (const f of g) if (!has(f)) missing.push(f);
+  if (!missing.length) return null;
+  const id = args.data_id;
+  if (id === undefined || id === null || !/^\d+$/.test(String(id))) return null;
+  let r = null;
+  try { r = await makeRequest(config, "GET", `/api/v2/data_categories/get/${id}`, null, null); } catch { r = null; }
+  const row = r && r.status === 200 && r.body && r.body.status === "success" ? (Array.isArray(r.body.message) ? r.body.message[0] : r.body.message) : null;
+  if (!row || typeof row !== "object" || !row.data_id) return `Not saved: post type ${id} could not be read, and saving ${Object.keys(args).filter((k) => PT_CODE_GROUPS.some((g) => g.includes(k))).join(", ")} without ${missing.join(", ")} would reset ${missing.join(", ")} to BD's default code.`;
+  for (const f of missing) if (typeof row[f] === "string") args[f] = row[f];
+  return null;
+}
+
+// createFormField on a form the site has no copy of: BD then lists and emails only the new field, while the form people
+// fill in keeps BD's fields and never shows the new one. Refused until the site has its own copy of the form.
+async function formFieldOnDefaultForm(config, args) {
+  const name = typeof args.form_name === "string" ? args.form_name.trim() : "";
+  if (!name) return null;
+  let r = null;
+  try { r = await makeRequest(config, "GET", `/api/v2/form/get?property=form_name&property_value=${encodeURIComponent(name)}&limit=10`, null, null); } catch { r = null; }
+  const rows = r && r.status === 200 && r.body && Array.isArray(r.body.message) ? r.body.message : [];
+  const mine = rows.filter((x) => x && x.form_name === name);
+  if (!mine.length || mine.some((x) => x.form_id)) return null;
+  return `Not saved: ${name} is BD's default form on this site (form_id is null). A field added to a default form replaces BD's fields in lists and emails and does not appear on the form itself. BD makes the site its own copy on the first save in the admin Form Builder (Form Builder > ${name} > Customize, change a field, save). After that save createFormField works on this form.`;
 }
 
 // A guard that rewrote a replaced field (sanitising, class fixes) makes the planned undo stale: undo then covers what
@@ -5243,7 +5276,8 @@ async function fetchImageDimensionsBatch(urlsArg) {
 
 // Free stock video for a background: Pexels video pages (or ids) resolved to a playable mp4, with no API key.
 // Pexels' download address redirects to the file of the asked width; a width the video has no file for is a 404.
-const SV_USE = "Play url in a <video> with autoplay, muted, loop and playsinline and no controls attribute: it starts by itself and shows no player buttons and no captions. Without muted it does not start; without playsinline phones open it full screen. As the homepage hero background: getDesignSettings {block: \"hero.background\"} gives the widget markup that works as written.";
+const SV_USE = "Play url in a <video> with autoplay, muted, loop and playsinline and no controls attribute: it starts by itself and shows no player buttons and no captions. Without muted it does not start; without playsinline phones open it full screen. A video element made by a script starts by itself only when the script sets its muted property (video.muted = true) before its src: the muted attribute set by a script does not mute it, and a video that is not muted does not start. As the homepage hero background: getDesignSettings {block: \"hero.background\"} gives the widget markup that works as written.";
+const SV_PAGE_HERO = {"about":"A video behind the hero section of a web page (updateWebPage, any seo_type, enable_hero_section 1 or 2). These fields saved in one updateWebPage work as written; nothing else is needed. content_css: this CSS added after what the field holds. content_footer_html: this script added after what the field holds, with VIDEO_URL and POSTER_URL replaced by the chosen video url and poster. hero_content_overlay_color and hero_content_overlay_opacity: the tint. BD draws the tint itself over the whole hero from these two fields, and this CSS places it above the video and under the hero text, so no other overlay element or overlay CSS is added. rgb(0, 0, 0) with 0.5 keeps light text readable; opacity is 0.1 to 0.9. hero_image stays as it is: it shows until the video loads.","content_css":".hero_section_container{position:relative;overflow:hidden;isolation:isolate}.hero_section_container>.bd-hero-video{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;z-index:-2;pointer-events:none}.hero_section_container::before{z-index:-1}","content_footer_html":"<script>(function(){var h=document.querySelector(\".hero_section_container\");if(!h||h.querySelector(\".bd-hero-video\")){return;}var v=document.createElement(\"video\");v.className=\"bd-hero-video\";v.muted=true;v.autoplay=true;v.loop=true;v.playsInline=true;v.setAttribute(\"playsinline\",\"\");v.setAttribute(\"aria-hidden\",\"true\");v.poster=\"POSTER_URL\";v.src=\"VIDEO_URL\";h.insertBefore(v,h.firstChild);})();</script>"};
 async function stockVideoOne(ref) {
   const id = (/(\d{4,})\/?(?:[?#].*)?$/.exec(ref) || [])[1];
   if (!id || !(/^\d+$/.test(ref) || /pexels\.com\/(?:[a-z]{2}-[a-z]{2}\/)?video\//i.test(ref))) return { video: ref, error: "not a Pexels video page (https://www.pexels.com/video/<name>-<id>/) or video id" };
@@ -5284,6 +5318,7 @@ async function stockVideos(arg) {
   const out = { status: "success", videos };
   if (failed.length) out.failed = failed;
   out.use = SV_USE;
+  out.page_hero = SV_PAGE_HERO;
   return out;
 }
 
@@ -5523,7 +5558,7 @@ function buildTools(spec) {
         );
         if (hasLimit) {
           properties.limit = { type: "integer", description: "Records per page (default 25, max 100)" };
-          properties.page = { type: "string", description: "Pagination cursor (use next_page from previous response)" };
+          properties.page = { type: "string", description: "Pagination cursor" };
           properties.property = { anyOf: [{ type: "string" }, { type: "array", items: { type: "string" } }], description: "Column key to filter by (present on the response rows; a wrong name silently returns empty). For multi-condition AND, pass parallel arrays here and in `property_value`/`property_operator` — equal length, Nth entries paired. See Rule: Compound filters." };
           properties.property_value = { anyOf: [{ type: "string" }, { type: "number" }, { type: "boolean" }, { type: "array", items: { anyOf: [{ type: "string" }, { type: "number" }] } }], description: "Value to filter by; array to pair with a `property` array (same length)." };
           properties.property_operator = { anyOf: [{ type: "string" }, { type: "array", items: { type: "string" } }], description: "Filter operator (word-form; symbol forms WAF-stripped). Single: eq, ne, lt, lte, gt, gte, like, not_like. CSV: in, not_in, between. Substring: contains, starts_with, ends_with (+not_). Date: year_eq, month_eq, day_eq (+not_), since_days, until_days. Length: length_eq, length_lt, length_gt, length_between. Null: is_set, is_not_set, is_null, is_not_null. Array to pair with a `property` array (same length). See Rule: Filter operators for value shapes." };
@@ -8580,6 +8615,31 @@ const FILTER_OPERATOR_ALLOWED = new Set([
 // The filter triplet — a single value, or parallel arrays for multi-condition AND.
 const FILTER_TRIPLET_KEYS = new Set(["property", "property_value", "property_operator"]);
 
+// A long text with no line break of its own and several written-out \n was escaped twice by the AI client. Saved as
+// sent, a BD site strips the backslash and prints each one as a stray "n". Mutates args in place.
+function unescapeDoubledLineBreaks(args) {
+  if (!args || typeof args !== "object") return;
+  for (const k of Object.keys(args)) {
+    const v = args[k];
+    if (typeof v !== "string" || v.length <= 200 || v.includes("\n") || v.split("\\n").length <= 3) continue;
+    args[k] = v.replace(/\\([rnt])/g, (_m, c) => (c === "n" ? "\n" : c === "t" ? "\t" : ""));
+  }
+}
+
+// getAddOnInfo("<add-on>","<id>") in site code names an add-on widget by a 32-character id. Retyped a character short
+// or long, BD finds no widget and the add-on prints nothing (an empty phone button, an empty [widget=]).
+function addOnIdProblem(args) {
+  if (!args || typeof args !== "object") return "";
+  for (const k of Object.keys(args)) {
+    const v = args[k];
+    if (typeof v !== "string" || !v.includes("getAddOnInfo(")) continue;
+    for (const m of v.matchAll(/getAddOnInfo\(\s*["']([A-Za-z0-9_]+)["']\s*,\s*["']([^"']*)["']/g)) {
+      if (!/^[a-f0-9]{32}$/.test(m[2])) return `Not saved: in ${k}, getAddOnInfo("${m[1]}", "${m[2]}") has an id of ${m[2].length} characters. That id is 32 characters and is copied unchanged from the stored code; with any other value the add-on prints nothing. Read the stored code and send the id as it is there, or change the code with replace.`;
+    }
+  }
+  return "";
+}
+
 // Some MCP clients JSON-stringify array args (a `["a","b"]` array arrives as the
 // literal string). Parse a stringified array back on the filter triplet so the
 // compound-filter path sees a real array, and coerce numeric values to strings
@@ -9560,7 +9620,7 @@ async function _validateProfileSearchResultsSegments(config, args, effectiveSeoT
         return { ok: true, segment_warning: `profile_search_results segment validation could not run on '${args.filename}' — BD probes failed transiently. Page write allowed; verify the slug renders publicly post-write.` };
       }
       return {
-        error: `Slug '${args.filename}' isn't a valid profile_search_results page — segment ${i + 1} ('${seg}') doesn't map to any country/state/city/top-category/sub-category at this position (slug segments must match live BD lookups and follow the order country/state/city/top/sub). Surface this choice to the user before retrying: (a) keep the URL by changing seo_type to 'content' so this becomes a regular content page (different rendering — no member search results); or (b) keep search-results behavior by picking a slug that maps to real categories/locations. Do not pick on the user's behalf.`,
+        error: `Slug '${args.filename}' isn't a valid profile_search_results page — segment ${i + 1} ('${seg}') doesn't map to any country/state/city/top-category/sub-category at this position (order: country/state/city/top/sub). A state or city segment is valid only when the site has its record: listStates (state_filename), listCities (city_filename). BD writes a missing state and city record when a member with that city, state_code and country_code is saved (createUser, updateUser); this slug is valid after that. A top or sub category segment is that category's filename (listTopCategories, listSubCategories). A seo_type 'content' page at this slug is a different page with no member results.`,
       };
     }
     validated.push({ slot: slots[matched], value: seg });
@@ -10348,6 +10408,9 @@ async function main() {
       args = parsed.data;
     }
     coerceStringifiedFilterArrays(args);
+    unescapeDoubledLineBreaks(args);
+    const addOnErr = addOnIdProblem(args);
+    if (addOnErr) return { content: [{ type: "text", text: JSON.stringify({ status: "error", code: -32602, message: addOnErr }) }], isError: true };
 
     // Synthetic tool: getBrandKit - intercept BEFORE the toolMap lookup so the handler
     // is independent of whether the spec entry happens to be registered in toolMap.
@@ -10790,7 +10853,7 @@ async function main() {
           if (a.meta_id === undefined || a.meta_id === null || a.meta_id === "") {
             missing.push("meta_id");
           } else if (a.meta_id === 0 || a.meta_id === "0") {
-            invalid.push("meta_id (zero is not a valid row id; BD auto-increment starts at 1)");
+            invalid.push("meta_id (zero is not a valid row id)");
           }
         }
         // database required always. Must be non-empty string.
@@ -10805,12 +10868,12 @@ async function main() {
         }
         if (missing.length > 0 || invalid.length > 0) {
           const parts = [];
-          if (missing.length > 0) parts.push(`Missing: ${missing.join(", ")}`);
-          if (invalid.length > 0) parts.push(`Invalid: ${invalid.join("; ")}`);
+          if (missing.length > 0) parts.push(`missing: ${missing.join(", ")}`);
+          if (invalid.length > 0) parts.push(`invalid: ${invalid.join(", ")}`);
           return {
             content: [{
               type: "text",
-              text: `${name} SAFETY GUARD: users_meta writes require compound identity (${isCreate ? "database + database_id" : "meta_id + database + database_id"}). ${parts.join(". ")}.\n\nWHY: users_meta rows share database_id values across unrelated tables. A numeric database_id may simultaneously be a WebPage's seo_id, a member's user_id, a post's post_id, AND a plan's subscription_id - all rows with the same ID on different tables. Acting without the full compound identity risks destroying (delete) or corrupting (update/create) unrelated resource metadata on the WRONG parent table.\n\nSAFE PATTERN: always pass the full compound identity on every users_meta write. For orphan-cleanup after a parent delete, list by database_id then CLIENT-SIDE filter to rows where database matches the intended parent table, then delete each matching meta_id with all three fields.\n\nSee top-level users_meta IDENTITY RULE.`
+              text: `${name} SAFETY GUARD: users_meta writes require compound identity (${isCreate ? "database + database_id" : "meta_id + database + database_id"}). ${parts.join(". ")}. WHY: the same numeric database_id can belong to unrelated rows on different parent tables. Always pass the full compound identity together.`
             }],
             isError: true,
           };
@@ -10876,7 +10939,7 @@ async function main() {
           return {
             content: [{
               type: "text",
-              text: `listUserMeta SAFETY GUARD: queries must include at least 2 of: database, database_id, key. You sent: ${hit.size === 0 ? "none" : [...hit].join(", ")}. WHY: one alone returns cross-table noise (same numeric database_id belongs to unrelated rows on different parent tables). Targeted pairs: (database + database_id) = all EAV fields for one parent; (database + key) = one field across parents; (database_id + key) = almost always one row.`
+              text: `${name} SAFETY GUARD: queries must include at least 2 of: database, database_id, key. You sent: ${hit.size === 0 ? "none" : [...hit].join(", ")}. WHY: one alone returns cross-table noise. Targeted pairs: (database + database_id) = all EAV fields for one parent; (database + key) = one field across parents; (database_id + key) = almost always one row.`
             }],
             isError: true,
           };
@@ -10895,7 +10958,7 @@ async function main() {
           return {
             content: [{
               type: "text",
-              text: `listUserMeta MIXED-STYLE GUARD: don't combine first-class params (database/database_id/key) with a property/property_value filter on a different field. BD silently drops one and returns misleading empty results. Pick one style: use first-class identity to scope to a parent row, then filter the response client-side, OR use property[]/property_value[] arrays to express multi-condition filters explicitly.`
+              text: `${name} MIXED-STYLE GUARD: don't combine first-class params (database/database_id/key) with a property/property_value filter on a different field. BD silently drops one and returns misleading empty results. Pick one style: use first-class identity to scope to a parent row, then filter the response client-side, OR use property[]/property_value[] arrays to express multi-condition filters explicitly.`
             }],
             isError: true,
           };
@@ -11042,6 +11105,9 @@ async function main() {
         const res = await widgetCustomize(config, cp.customize);
         return { content: [{ type: "text", text: JSON.stringify(res, null, 2) }], isError: res.status !== "success" };
       }
+      // With customize the name only says which BD widget to copy. Beside a widget_id BD reads it as a rename,
+      // and a renamed widget drops off every page that prints it by name.
+      if (name === "updateWidget" && args && typeof args === "object" && udsYes(args.customize) && /^\d+$/.test(String(args.widget_id ?? ""))) delete args.widget_name;
       let _widgetReplace = null;
       if (name === "updateWidget" && args && typeof args === "object" && (args.replace !== undefined || (udsYes(args.customize) && (args.widget_id === undefined || args.widget_id === null || args.widget_id === "")))) {
         const rp = await widgetReplacePrepare(config, args);
@@ -11075,6 +11141,14 @@ async function main() {
         const rp = await postTypeReplacePrepare(config, args);
         if (rp.problems) return { content: [{ type: "text", text: JSON.stringify({ status: "refused", problems: rp.problems }) }], isError: true };
         _widgetReplace = rp;
+      }
+      if (name === "updatePostType" && args && typeof args === "object" && args.replace === undefined) {
+        const why = await postTypeGroupFill(config, args);
+        if (why) return { content: [{ type: "text", text: JSON.stringify({ status: "refused", problems: [why] }) }], isError: true };
+      }
+      if (name === "createFormField" && args && typeof args === "object") {
+        const why = await formFieldOnDefaultForm(config, args);
+        if (why) return { content: [{ type: "text", text: JSON.stringify({ status: "refused", problems: [why] }) }], isError: true };
       }
       if (/^(create|update)(Widget|WebPage)$/.test(name) && args && typeof args === "object") {
         const yt = ytAutoplayLazy(args, _widgetReplace && _widgetReplace.orig);
@@ -12037,34 +12111,10 @@ async function main() {
         annotateAutoRefresh(result.body, refresh);
       }
 
-      // Surface rate-limit errors with actionable guidance for the agent
-      if (result.status === 429) {
-        const retryHint = result.retryAfter
-          ? `Server asked you to wait at least ${result.retryAfter} seconds (Retry-After header).`
-          : `No Retry-After header - wait at least 60 seconds before retrying (BD's default window).`;
-        return {
-          content: [
-            {
-              type: "text",
-              text: `Rate limit exceeded (HTTP 429). ${retryHint} BD default is 100 req/60s per API key. For bulk operations: (1) pace requests at slower intervals, (2) wait the indicated backoff before retrying, or (3) ask the customer to contact Brilliant Directories support to have their limit raised (100-1,000/min, not self-service). Server response: ${typeof result.body === "string" ? result.body : JSON.stringify(result.body)}`,
-            },
-          ],
-          isError: true,
-        };
-      }
-
-      // Surface auth errors with actionable guidance
-      if (result.status === 401 || result.status === 403) {
-        return {
-          content: [
-            {
-              type: "text",
-              text: `Authentication failed (HTTP ${result.status}). The API key is invalid, revoked, or lacks permission for this endpoint. Verify with: npx brilliant-directories-mcp --verify --api-key KEY --url URL. Server response: ${typeof result.body === "string" ? result.body : JSON.stringify(result.body)}`,
-            },
-          ],
-          isError: true,
-        };
-      }
+      const httpError = result.status === 429 ? "Rate limit exceeded (HTTP 429). Wait 60 seconds before retrying."
+        : result.status === 403 ? `Permission denied for ${name} (HTTP 403). Fix in BD Admin → Developer Hub: edit the API key → Permissions → enable this endpoint → Save.`
+        : result.status === 401 ? "API key error (HTTP 401). Verify the key in BD Admin → Developer Hub, then retry." : null;
+      if (httpError) return { content: [{ type: "text", text: httpError }], isError: true };
 
       return {
         content: [
