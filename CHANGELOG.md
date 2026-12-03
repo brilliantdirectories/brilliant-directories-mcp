@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.727] - 2026-12-03
+
+### Added
+- updateMembershipPlan sets what prints above (header) and below (footer) the dashboard modules on a membership plan's member dashboard, /account/home. It writes only user_dashboard_header_widget, membership_dashboard_header_content, user_dashboard_footer_widget and membership_dashboard_footer_content. A widget value is " " (nothing), the side's own custom constant (dashboard_header_custom or dashboard_footer_custom, which prints the matching content HTML), or the name of one of the site's own widgets; any other name is refused and nothing is written.
+- getMembershipPlan and listMembershipPlans with include_plan_config=1 return those four fields.
+
+### Changed
+- getDesignSettings: with search_box_placement under, the hero layout says the search box is full width and that inside_primary puts it in the hero primary column, as wide as that column (custom_216).
+
 ## [6.59.726] - 2026-12-03
 
 ### Fixed

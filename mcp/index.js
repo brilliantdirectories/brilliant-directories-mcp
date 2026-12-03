@@ -3369,7 +3369,7 @@ function dsHeroLayout(v) {
   const why = w === 12 ? "custom_216 is 12" : a === "center" ? "custom_25 is center" : "secondary_hero_content_homepage is empty and search_box_placement is not inside_secondary";
   const swide = w216 === "" ? "full width on its own line (custom_216 is empty, so this column gets no width; save custom_216 to put it beside the primary)" : bad ? "width unknown (custom_216 is not 3 to 12)" : `${12 - w} of 12 columns on desktop (admin label ${100 - pct}%, the rest after custom_216), full width under 992px`;
   const second = sec ? `printed, holds its own text editor secondary_hero_content_homepage (${st("secondary_hero_content_homepage")})${shown && place === "inside_secondary" ? " and " + what : ""}; ${dsColPlace(v, false)}; ${swide}; on desktop the two hero columns are centred vertically on each other (align-items: center; top or bottom alignment is in the hero.secondary block note)` : `not printed (${why})`;
-  const where = place === "inside_primary" ? "inside the hero primary column" : place === "inside_secondary" ? (sec ? "inside the hero secondary column" : "not shown: no hero secondary column prints") : place === "under" ? "under both hero columns, full width" : raw === "" ? "not shown: search_box_placement is stored empty" : `not shown: search_box_placement ${raw} is not under, inside_primary or inside_secondary`;
+  const where = place === "inside_primary" ? "inside the hero primary column" : place === "inside_secondary" ? (sec ? "inside the hero secondary column" : "not shown: no hero secondary column prints") : place === "under" ? "under both hero columns, full width (inside_primary puts it in the hero primary column instead, as wide as that column: custom_216)" : raw === "" ? "not shown: search_box_placement is stored empty" : `not shown: search_box_placement ${raw} is not under, inside_primary or inside_secondary`;
   const cta = hide ? (shown ? `only ${what}, ${where}` : "none: Hide Homepage Hero Search prints only the H1 and H2") : `${where}${login && /^(inside|under)/.test(where) ? (msg ? "; logged-out visitors see the member login form there instead, with no H1, H2 or custom_266 (custom_267 1)" : "; logged-out visitors see the member login form there instead (custom_267 1)") : ""}`;
   return `Hero primary column (custom_30 is not Blank or a map): holds ${has}, a part printing only when set; ${dsColPlace(v, true)}; ${bad ? `width unknown: custom_216 is ${JSON.stringify(w216)}, not a whole number from 3 to 12 (the admin saves 3 to 12; 7 when empty)` : `${w} of 12 columns on desktop (custom_216 ${w216 === "" ? "empty, reads as 7" : w}, admin label ${pct}%)`}, full width under 992px. Hero secondary column (prints only when custom_25 is not center, custom_216 is not 12, and secondary_hero_content_homepage has content or search_box_placement is inside_secondary): ${second}. ${sec ? "Widths: raise custom_216 to widen the hero primary column, lower it to widen the hero secondary column, 6 (50%) makes them equal. " : ""}${msg ? "Call to action (custom_30 " + hero.replace("Bootstrap Theme - Homepage Search - ", "") + ", always in the hero primary column)" : hide ? "Search (custom_30 Hide Homepage Hero Search)" : "Search box (search_box_placement " + (raw || "empty") + ")"}: ${cta}.`;
 }
@@ -6525,6 +6525,8 @@ const PLAN_CONFIG_FIELDS = [
   "payment_default", "hide_specialties", "email_member", "login_redirect",
   "page_header", "page_footer", "display_ads", "receive_messages",
   "index_rule", "nofollow_links",
+  "user_dashboard_header_widget", "membership_dashboard_header_content",
+  "user_dashboard_footer_widget", "membership_dashboard_footer_content",
 ];
 
 // Restored with include_plan_display_flags=1 — profile-visibility toggles.
@@ -6909,6 +6911,9 @@ const WRITE_KEEP_SETS = {
   // Redirects (BD does not return a timestamp on this resource)
   createRedirect: ["redirect_id","type","old_filename","new_filename"],
   updateRedirect: ["redirect_id","type","old_filename","new_filename"],
+
+  // Membership plans (only the member dashboard header/footer are writable)
+  updateMembershipPlan: ["subscription_id","subscription_name","user_dashboard_header_widget","membership_dashboard_header_content","user_dashboard_footer_widget","membership_dashboard_footer_content"],
 
   // Smart lists
   createSmartList: ["smart_list_id","smart_list_name","smart_list_type","smart_list_created"],
@@ -8238,6 +8243,41 @@ function _buildDataCategoryDestination(postType, linkedPostCategory) {
   if (!dataFilename) return null;
   if (linkedPostCategory === "post_main_page") return dataFilename;
   return `${dataFilename}?category[]=${encodeURIComponent(linkedPostCategory).replace(/%20/g, "%2B")}`;
+}
+
+// A site's own widget is a data_widgets row with a widget_id; a master-only name comes back with widget_id null.
+// Returns true, false, or null when BD could not be asked.
+async function _siteWidgetExists(domain, apiKey, widgetName) {
+  try {
+    const url = new URL(`/api/v2/data_widgets/get`, `https://${domain}`);
+    url.searchParams.append("property[]", "widget_name");
+    url.searchParams.append("property_value[]", widgetName);
+    url.searchParams.append("property_operator[]", "=");
+    url.searchParams.set("limit", "5");
+    const resp = await fetch(url.toString(), { method: "GET", headers: { "X-Api-Key": apiKey, Accept: "application/json" } });
+    if (!resp.ok) return null;
+    const body = await resp.json().catch(() => null);
+    if (!body) return null;
+    const rows = Array.isArray(body.message) ? body.message : [];
+    return rows.some(r => r && r.widget_name === widgetName && r.widget_id !== null && r.widget_id !== undefined && r.widget_id !== "");
+  } catch { return null; }
+}
+
+// updateMembershipPlan: a widget field takes " ", its own side's custom constant, or a site widget name. Returns an error message, or "".
+async function _checkPlanDashboardArgs(domain, apiKey, args) {
+  for (const side of ["header", "footer"]) {
+    const field = `user_dashboard_${side}_widget`;
+    if (args[field] === undefined || args[field] === null) continue;
+    const v = String(args[field]);
+    if (v.trim() === "") { args[field] = " "; continue; }
+    const other = side === "header" ? "dashboard_footer_custom" : "dashboard_header_custom";
+    if (v === `dashboard_${side}_custom`) continue;
+    if (v === other) return `Not changed: ${field} takes dashboard_${side}_custom, not ${other}.`;
+    const found = await _siteWidgetExists(domain, apiKey, v);
+    if (found === null) return `Not changed: could not check that "${v}" is one of the site's widgets (BD did not answer). Send the same call again.`;
+    if (!found) return `Not changed: "${v}" is not one of the site's own widgets. ${field} takes " " (nothing), dashboard_${side}_custom, or the exact widget_name of a widget from listWidgets property=is_default property_value=false.`;
+  }
+  return "";
 }
 
 async function _findRedirectByOldFilename(domain, apiKey, oldFilename) {
@@ -10828,6 +10868,13 @@ async function main() {
       // `category`) are reserved for system auto-redirects. Force `custom`.
       if ((name === "createRedirect" || name === "updateRedirect") && args && typeof args === "object") {
         args.type = "custom";
+      }
+
+      if (name === "updateMembershipPlan" && args && typeof args === "object") {
+        const planErr = await _checkPlanDashboardArgs(config.domain, config.apiKey, args);
+        if (planErr) {
+          return { content: [{ type: "text", text: JSON.stringify({ status: "error", code: -32602, message: planErr }) }] };
+        }
       }
 
       // createTag / updateTag — wrapper-managed audit fields. `added_by`
