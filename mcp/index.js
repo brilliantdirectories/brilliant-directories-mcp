@@ -4793,6 +4793,8 @@ function udsHomeRows(ds, list, cur, R, addons) {
     }
     return row;
   });
+  const gone = pool.filter((p) => !p.used).map((p) => p.block);
+  if (gone.length && list.some((e) => UDS_ROW_LOOK.some((k) => e[k] !== undefined))) add(`home_rows is the whole homepage, top to bottom: this list leaves out ${gone.join(", ")}, so those sections would be removed. To change a row's spacing or background, send settings section_N_top_spacing, section_N_bottom_spacing, section_N_background_enabled and section_N_background. To remove sections, send home_rows with block ids only.`);
   if (problems.length) return { problems };
   const entries = [];
   const order = [];

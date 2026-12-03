@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.726] - 2026-12-03
+
+### Fixed
+- updateDesignSettings refuses a home_rows list that sets a row's spacing or background and leaves out sections now on the homepage, naming the sections it would remove and the row settings that change one row's look. Asked for a section background, Butler sent home_rows with that one section and a background, which removed every other section.
+
 ## [6.59.725] - 2026-12-03
 
 ### Fixed
