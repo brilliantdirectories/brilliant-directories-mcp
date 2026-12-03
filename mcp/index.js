@@ -2181,7 +2181,7 @@ function dsSectionOf(name) {
 // Homepage sections: a section's look is the homepage CSS, and a Streaming section shows the kind of post its title names.
 const DS_SECTION_CSS = " Style these selectors with updatePageCss (the homepage CSS). Customize the section's widget only to change how it draws its own kind of records (which of their fields, the markup); other content in its row is another section (in_row).";
 // The row record's note: what a row shows is its content setting, and another kind of content is another section, never this one's widget.
-const dsInRow = (title, N, setting) => `${title} is in row ${N} because ${setting} names its widget. Other content in this row (members, events, jobs or posts of any type, reviews, categories, a Custom Content block) is one write: updateDesignSettings with ${setting} set to that section's widget name as block home.rows lists it, such as "Bootstrap Theme - Display - Recent Events": the bare name, without a [widget=] wrapper. Each section reads, sorts and hides its own kind of records, so this section's widget and settings are not changed for it.`;
+const dsInRow = (title, N, setting) => `${title} is in row ${N} because ${setting} names its widget. Other content in this row (members, events, jobs or posts of any type, reviews, categories, a Custom Content block) is one write: updateDesignSettings with ${setting} set to that section's widget name from choices, such as "Bootstrap Theme - Display - Recent Events": the bare name, without a [widget=] wrapper. Each section reads, sorts and hides its own kind of records, so this section's widget and settings are not changed for it.`;
 const DS_LINKED = "Two steps show a kind of post in a homepage row. 1: the row's content setting (in_row) names that kind's Streaming section. 2: that section's Linked Post Type picks which post type of that kind it reads. This setting never changes the section's kind: each section reads, sorts and hides posts its own kind's way.";
 // Streaming card columns are Bootstrap col-* divs that stack on a phone (and slides when the carousel is on).
 const DS_CARD_COLUMNS = " The cards' columns come from this block's Results Per Row setting and stack one per row on a phone. Set the number of columns with that setting. Do not set display, grid, flex or width on the cards' container or on their col-* column divs: that keeps the cards side by side on a phone and breaks the carousel.";
@@ -3837,7 +3837,7 @@ function dsBlock(ds, b, got) {
   const out = { block: b.id, title: b.title };
   const rb = b.widget ? udsRowsBlock(ds) : null;
   const at = rb ? rb.rows.findIndex((r) => dsRowValue(ds.m, values[r]) === dsExpand(ds.m, b.widget)) : -1;
-  if (at >= 0) out.in_row = { row: rb.N[0] + at, setting: rb.rows[at], note: dsInRow(b.title, rb.N[0] + at, rb.rows[at]) };
+  if (at >= 0) out.in_row = { row: rb.N[0] + at, setting: rb.rows[at], note: dsInRow(b.title, rb.N[0] + at, rb.rows[at]), choices: ds.idx.get("{row}").opts.map((p) => dsExpand(ds.m, p[0])).filter((v) => v !== "" && v !== dsExpand(ds.m, b.widget)) };
   if (b.note) out.note = b.note;
   const css = dsCss(ds, b, values);
   if (css) out.css = css;

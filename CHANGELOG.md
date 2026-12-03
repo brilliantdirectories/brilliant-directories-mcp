@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.723] - 2026-12-03
+
+### Changed
+- `in_row.choices`: the widget names the row setting takes (every homepage section but this one), so a row swap is one call. With only "block home.rows lists them" Butler searched listWidgets four times for the blog section name (6 model calls, 24s; the same swap with the name at hand was 2 calls, 11s).
+
 ## [6.59.722] - 2026-12-03
 
 ### Fixed
