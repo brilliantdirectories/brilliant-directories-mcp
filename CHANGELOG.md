@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.722] - 2026-12-03
+
+### Fixed
+- `in_row` note gives the value shape: the bare widget name as block home.rows lists it, with an example, without a [widget=] wrapper. From a Custom Content row Butler first sent `<div>[widget=Name]</div>` (the Custom Content field format) to the row setting and was refused.
+
 ## [6.59.721] - 2026-12-03
 
 ### Fixed
