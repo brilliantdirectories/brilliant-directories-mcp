@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.720] - 2026-12-03
+
+### Changed
+- `getDesignSettings` block of any section a homepage row shows (section.*, content.N): `in_row` names its row and that row's content setting, and says a different section in the row is a write to that setting. Replaces the row sentence 6.59.718 added to the Linked Post Type note only, so Streaming Members and every other section carry it too.
+- `updateDesignSettings` that sets a row's content setting by name: `now_shows` gives the section that row shows now, its block and its own setting names, where the next write for that section goes.
+
 ## [6.59.719] - 2026-12-03
 
 ### Fixed

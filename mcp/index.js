@@ -2178,14 +2178,10 @@ function dsSectionOf(name) {
   const b = ds.m.blocks.find((x) => x.widget && /^section./.test(x.id) && dsExpand(ds.m, x.widget) === name);
   return b ? ` "${name}" draws the homepage section ${b.title} (getDesignSettings block ${b.id}): its look is set with updatePageCss on the selectors that block names; a copy is for changing what it shows.` : "";
 }
-// The Streaming Jobs title and Linked Post Type setting names, for the example in a Linked Post Type note.
-function dsJobsNames(ds) {
-  const b = ds.m.blocks.find((x) => x.id === "section.recent-jobs");
-  return b ? `${b.fields[0].n} and ${b.fields.find((f) => f.l === "Linked Post Type").n}` : "its title and Linked Post Type";
-}
 // Homepage sections: a section's look is the homepage CSS, and a Streaming section shows the kind of post its title names.
 const DS_SECTION_CSS = " Style these selectors with updatePageCss (the homepage CSS). Customize the section's widget only to change what it shows (fields, data, markup).";
-const DS_LINKED = "Two steps show a kind of post in a homepage row. 1: the row's content setting names that kind's Streaming section. 2: that section's Linked Post Type picks which post type of that kind it reads. This setting never changes the section's kind: each section reads, sorts and hides posts its own kind's way.";
+const DS_IN_ROW = "To show a different section in this row: updateDesignSettings with this setting set to that section's widget name (block home.rows lists them). This block's settings set up this section only; every section's settings are in its own block.";
+const DS_LINKED = "Two steps show a kind of post in a homepage row. 1: the row's content setting (in_row) names that kind's Streaming section. 2: that section's Linked Post Type picks which post type of that kind it reads. This setting never changes the section's kind: each section reads, sorts and hides posts its own kind's way.";
 // Streaming card columns are Bootstrap col-* divs that stack on a phone (and slides when the carousel is on).
 const DS_CARD_COLUMNS = " The cards' columns come from this block's Results Per Row setting and stack one per row on a phone. Set the number of columns with that setting. Do not set display, grid, flex or width on the cards' container or on their col-* column divs: that keeps the cards side by side on a phone and breaks the carousel.";
 // The block's selectors for the site's current state: per hero type (css_by), plus the inline title colour and the Card View photo.
@@ -3838,6 +3834,9 @@ function dsBlock(ds, b, got) {
   const values = got.values;
   const notes = { addon: new Set(), dupIds: got.dupIds, labels: got.labels };
   const out = { block: b.id, title: b.title };
+  const rb = b.widget ? udsRowsBlock(ds) : null;
+  const at = rb ? rb.rows.findIndex((r) => dsRowValue(ds.m, values[r]) === dsExpand(ds.m, b.widget)) : -1;
+  if (at >= 0) out.in_row = { row: rb.N[0] + at, setting: rb.rows[at], note: DS_IN_ROW };
   if (b.note) out.note = b.note;
   const css = dsCss(ds, b, values);
   if (css) out.css = css;
@@ -3869,10 +3868,6 @@ function dsBlock(ds, b, got) {
     if (empty.length) out.empty_rows = empty;
   } else {
     out.settings = b.fields.map((f) => dsSetting(ds, f, f.n, f.l, values, values, notes));
-    const linked = out.settings.find((x) => x.label === "Linked Post Type");
-    const rb = linked && b.widget ? udsRowsBlock(ds) : null;
-    const at = rb ? rb.rows.findIndex((r) => dsRowValue(ds.m, values[r]) === dsExpand(ds.m, b.widget)) : -1;
-    if (at >= 0) linked.note += ` This section is in row ${rb.N[0] + at}: its content setting is ${rb.rows[at]}; step 1 sets it to that kind's section, such as "${dsExpand(ds.m, "D:Recent Jobs")}". After step 1 the row shows the new section, whose title and Linked Post Type are its own settings (jobs: ${dsJobsNames(ds)} in section.recent-jobs).`;
     if (addon) for (const x of out.settings) delete x.needs_addon;
   }
   const idle = out.settings && out.settings.length > 1 ? out.settings[0].no_visible_effect_while : undefined;
@@ -4224,6 +4219,18 @@ function udsIndex(ds) {
   }
   _udsIdx = idx;
   return idx;
+}
+
+// A row setting saved by name: the section that row shows now and its own settings, where the next write for that section goes.
+function udsNowShows(ds, idx, plan) {
+  const out = [];
+  for (const e of plan) {
+    const x = idx.get(e.name);
+    if (e.gen || !x || x.f.n !== "{row}" || e.value === "") continue;
+    const b = ds.m.blocks.find((y) => y.widget && dsExpand(ds.m, y.widget) === dsRowValue(ds.m, e.value));
+    if (b) out.push({ row: Number(x.N), block: b.id, title: b.title, settings: b.fields.map((f) => `${f.n} ${f.l}`).join("; ") });
+  }
+  return out;
 }
 
 function udsRowsBlock(ds) {
@@ -5238,6 +5245,8 @@ async function updateDesignSettings(config, args) {
     const gone = await udsRowsMissing(config, rows.blocks, R, new Set(entries.filter((e) => !e.gen).map((e) => e.name)), lists);
     if (gone) extra.missing_widgets = gone;
   }
+  const shows = udsNowShows(ds, idx, plan);
+  if (shows.length) extra.now_shows = shows;
   if (!plan.length) {
     const wc = await udsWidgetCss(config, unchanged.map((n) => ({ name: n, before: null, after: "" }))).catch(() => null);
     return Object.assign({ status: "unchanged", unchanged }, extra, wc ? { notes: udsWcssNotes(idx, wc) } : {});
