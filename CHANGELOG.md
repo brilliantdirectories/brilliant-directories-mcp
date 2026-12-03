@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.725] - 2026-12-03
+
+### Fixed
+- The homepage row background sentence names the fix for its symptom: content on the top edge of a section colour drawn inside the row is fixed by moving the background to the Row selector and removing it from that element, not by adding padding (map rev 2026-12-03.5). Asked "needs padding top, the title is touching the edge", Butler added padding inside the gradient and left 90px of white above it.
+
 ## [6.59.724] - 2026-12-03
 
 ### Fixed
