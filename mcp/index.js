@@ -2171,6 +2171,9 @@ function dsRowCss(ds, b, values, css) {
 
 // Display Post Details, shared by every streaming section: the hover reveal and Card View are this setting, not CSS.
 const DS_POST_DETAILS = [" Display Post Details (streaming_info_display) is On Hover: each post is a photo whose title, text and button show only on hover. always_show shows them over the photo; card_view makes cards with the photo on top and the title, text and button below. It applies to every streaming section.", " Display Post Details (streaming_info_display) is Always Show: the title, text and button show over the photo. card_view makes cards with the photo on top and the title, text and button below. It applies to every streaming section."];
+// Homepage sections: a section's look is the homepage CSS, and a Streaming section shows the kind of post its title names.
+const DS_SECTION_CSS = " Style these selectors with updatePageCss (the homepage CSS): the look of a homepage section needs no copy of its widget.";
+const DS_LINKED = "This section is written for the kind of post its title names: it reads, sorts and hides posts that kind's way. Linked Post Type picks which post type of that kind it reads. To show another kind of post (jobs, events, articles, ...), put that kind's Streaming section in this row with home_rows.";
 // Streaming card columns are Bootstrap col-* divs that stack on a phone (and slides when the carousel is on).
 const DS_CARD_COLUMNS = " The cards' columns come from this block's Results Per Row setting and stack one per row on a phone. Set the number of columns with that setting. Do not set display, grid, flex or width on the cards' container or on their col-* column divs: that keeps the cards side by side on a phone and breaks the carousel.";
 // The block's selectors for the site's current state: per hero type (css_by), plus the inline title colour and the Card View photo.
@@ -2182,8 +2185,9 @@ function dsCss(ds, b, values) {
     css += dsRead(ds, values, "streaming_info_display") === "card_view"
       ? " Card View is on: the photo is .pic::before, drawn above .pic-caption inside .pic, which hides overflow and is as tall as the two together: a height or min-height on .pic::before or .pic-caption pushes the caption text past the card edge, where it is cut off."
       : " The photo is the inline background-image of .pic; a script sets its height, so a CSS height loses." + DS_POST_DETAILS[dsRead(ds, values, "streaming_info_display") === "always_show" ? 1 : 0];
-    css += DS_CARD_COLUMNS + " Style these selectors with updatePageCss (the homepage CSS): the look of a Streaming section needs no copy of its widget.";
+    css += DS_CARD_COLUMNS;
   }
+  if (String(b.id).indexOf("section.") === 0) css += DS_SECTION_CSS;
   if (b.markup_by) {
     const t = dsBy(ds, b.markup_by, values);
     if (t && typeof t === "object") css += ` Markup: ${String(values[b.markup_by.l] || "") === "horizontal" ? t.horizontal : t.vertical}`;
@@ -3823,6 +3827,7 @@ function dsBlock(ds, b, got) {
   const notes = { addon: new Set(), dupIds: got.dupIds, labels: got.labels };
   const out = { block: b.id, title: b.title };
   if (b.note) out.note = b.note;
+  if ((b.fields || []).some((f) => f.l === "Linked Post Type")) out.note = (out.note ? out.note + " " : "") + DS_LINKED;
   const css = dsCss(ds, b, values);
   if (css) out.css = css;
   if (b.id === "section.recent-events") {

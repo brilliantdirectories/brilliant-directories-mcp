@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.717] - 2026-12-03
+
+### Fixed
+- `getDesignSettings`, every Streaming block with a Linked Post Type (14): the note says the section is written for the kind of post its title names (it reads, sorts and hides posts that kind's way), Linked Post Type picks a post type of that kind, and another kind of post is shown by putting that kind's Streaming section in the row with `home_rows`. Replaces the Events-only note of 6.59.716.
+- `getDesignSettings`, every homepage section block: style its selectors with `updatePageCss`; a section's look needs no copy of its widget. In 6.59.716 this reached only the 3 blocks with Card View photos.
+
 ## [6.59.716] - 2026-12-03
 
 ### Fixed
