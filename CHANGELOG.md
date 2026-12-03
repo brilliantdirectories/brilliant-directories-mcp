@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.728] - 2026-12-03
+
+### Changed
+- Design settings map rev 2026-12-03.6: header_logged_in_menu says that on desktop a logged-in member's header shows Bootstrap Theme - Header - Member Links in place of the logged-out list of Bootstrap Theme - Header - Right, in its own ul, so a class or rule a site gave the logged-out list is not on it; the same class on both ul elements gives both the same look.
+- The map is regenerated from its overlay (the home.rows background sentence of 6.59.724 now lives in the overlay); the drift check is clean.
+
 ## [6.59.727] - 2026-12-03
 
 ### Added
