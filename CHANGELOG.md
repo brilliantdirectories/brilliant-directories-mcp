@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.718] - 2026-12-03
+
+### Fixed
+- `getDesignSettings`, every Linked Post Type setting of a Streaming section (14): the note is on the setting itself and gives the two steps that show a kind of post in a homepage row: 1, the row's content setting names that kind's Streaming section; 2, that section's Linked Post Type picks the post type. The setting never changes the section's kind. When the section is on the homepage, the note names its row and that row's content setting (custom_96 to custom_108 for rows 1-13, custom_209 and custom_210 for rows 14-15). Moved from the block note of 6.59.717, which the model passed over when it chose the setting.
+
 ## [6.59.717] - 2026-12-03
 
 ### Fixed

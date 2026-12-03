@@ -2130,6 +2130,7 @@ function dsSetting(ds, f, name, label, values, rv, notes, part) {
     if (f.refuse) { s.writable = false; s.why = DS_WHY.refuse; }
     const note = f.note_by ? dsBy(ds, f.note_by, values) || f.note : f.note;
     if (note) s.note = note;
+    if (f.l === "Linked Post Type") s.note = (s.note ? s.note + " " : "") + DS_LINKED;
     if (f.h) s.help = f.h;
     if (f.who) s.visitors = f.who;
     if (f.max) s.max_length = f.max;
@@ -2173,7 +2174,7 @@ function dsRowCss(ds, b, values, css) {
 const DS_POST_DETAILS = [" Display Post Details (streaming_info_display) is On Hover: each post is a photo whose title, text and button show only on hover. always_show shows them over the photo; card_view makes cards with the photo on top and the title, text and button below. It applies to every streaming section.", " Display Post Details (streaming_info_display) is Always Show: the title, text and button show over the photo. card_view makes cards with the photo on top and the title, text and button below. It applies to every streaming section."];
 // Homepage sections: a section's look is the homepage CSS, and a Streaming section shows the kind of post its title names.
 const DS_SECTION_CSS = " Style these selectors with updatePageCss (the homepage CSS): the look of a homepage section needs no copy of its widget.";
-const DS_LINKED = "This section is written for the kind of post its title names: it reads, sorts and hides posts that kind's way. Linked Post Type picks which post type of that kind it reads. To show another kind of post (jobs, events, articles, ...), put that kind's Streaming section in this row with home_rows.";
+const DS_LINKED = "Two steps show a kind of post in a homepage row. 1: the row's content setting names that kind's Streaming section. 2: that section's Linked Post Type picks which post type of that kind it reads. This setting never changes the section's kind: each section reads, sorts and hides posts its own kind's way.";
 // Streaming card columns are Bootstrap col-* divs that stack on a phone (and slides when the carousel is on).
 const DS_CARD_COLUMNS = " The cards' columns come from this block's Results Per Row setting and stack one per row on a phone. Set the number of columns with that setting. Do not set display, grid, flex or width on the cards' container or on their col-* column divs: that keeps the cards side by side on a phone and breaks the carousel.";
 // The block's selectors for the site's current state: per hero type (css_by), plus the inline title colour and the Card View photo.
@@ -3827,7 +3828,6 @@ function dsBlock(ds, b, got) {
   const notes = { addon: new Set(), dupIds: got.dupIds, labels: got.labels };
   const out = { block: b.id, title: b.title };
   if (b.note) out.note = b.note;
-  if ((b.fields || []).some((f) => f.l === "Linked Post Type")) out.note = (out.note ? out.note + " " : "") + DS_LINKED;
   const css = dsCss(ds, b, values);
   if (css) out.css = css;
   if (b.id === "section.recent-events") {
@@ -3858,6 +3858,10 @@ function dsBlock(ds, b, got) {
     if (empty.length) out.empty_rows = empty;
   } else {
     out.settings = b.fields.map((f) => dsSetting(ds, f, f.n, f.l, values, values, notes));
+    const linked = out.settings.find((x) => x.label === "Linked Post Type");
+    const rb = linked && b.widget ? udsRowsBlock(ds) : null;
+    const at = rb ? rb.rows.findIndex((r) => dsRowValue(ds.m, values[r]) === dsExpand(ds.m, b.widget)) : -1;
+    if (at >= 0) linked.note += ` This section is in row ${rb.N[0] + at}: its content setting is ${rb.rows[at]}; step 1 sets it to that kind's section, such as "${dsExpand(ds.m, "D:Recent Jobs")}".`;
     if (addon) for (const x of out.settings) delete x.needs_addon;
   }
   const idle = out.settings && out.settings.length > 1 ? out.settings[0].no_visible_effect_while : undefined;
