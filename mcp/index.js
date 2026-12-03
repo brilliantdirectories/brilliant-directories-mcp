@@ -2094,8 +2094,8 @@ function dsSetting(ds, f, name, label, values, rv, notes, part) {
       const lt = tl ? dsLabelText(notes && notes.labels, tl[1]) : null;
       if (lt !== null && tl) {
         s.shows = lt;
-        s.text_label = `${tl[1]}: literal text replaces it.`;
-      } else if (tl) s.text_label = `Shows the site's text label ${tl[1]} (no tool reads its text); literal text replaces it.`;
+        s.text_label = `${tl[1]}: this setting prints that text label. A new text for this setting is sent as literal text in this setting.`;
+      } else if (tl) s.text_label = `Prints the site's text label ${tl[1]} (no tool reads its text). A new text for this setting is sent as literal text in this setting.`;
     }
     else {
       s.value = "";
@@ -8676,6 +8676,20 @@ function validateFilterArrayParity(args) {
   return null;
 }
 
+// The six merged list tools (Rule: Default-merge models) filter only with like / not_like: BD reads contains and
+// not_contains there as an exact match, so one value is sent as like / not_like; a comma list has no like form there.
+const MERGED_LIST_TOOLS = new Set(["listWidgets", "listForms", "listFormFields", "listSidebars", "listMenus", "listMenuItems"]);
+function mergedListOperators(tool, args) {
+  const a = args, ops = Array.isArray(a.property_operator) ? a.property_operator : [a.property_operator], vals = Array.isArray(a.property_value) ? a.property_value : [a.property_value];
+  for (let k = 0; k < ops.length; k++) {
+    const l = String(ops[k]).toLowerCase();
+    if (l !== "contains" && l !== "not_contains") continue;
+    if (String(vals[k] === undefined ? "" : vals[k]).indexOf(",") > -1) return `property_operator ${l} with a comma list is not supported on ${tool}: send one value per call (it is matched as a substring with like).`;
+    ops[k] = l === "contains" ? "like" : "not_like";
+  }
+  if (Array.isArray(a.property_operator)) a.property_operator = ops; else if (a.property_operator !== undefined) a.property_operator = ops[0];
+  return null;
+}
 function validateFilterOperatorInArgs(args) {
   if (!args || typeof args !== "object") return null;
   const check = (label, val) => {
@@ -11260,6 +11274,13 @@ async function main() {
       if (opErr) {
         return {
           content: [{ type: "text", text: opErr }],
+          isError: true,
+        };
+      }
+      const mergedErr = MERGED_LIST_TOOLS.has(name) && args ? mergedListOperators(name, args) : null;
+      if (mergedErr) {
+        return {
+          content: [{ type: "text", text: mergedErr }],
           isError: true,
         };
       }

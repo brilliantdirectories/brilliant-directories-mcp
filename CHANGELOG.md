@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.712] - 2026-12-03
+
+### Fixed
+- `listWidgets`, `listForms`, `listFormFields`, `listSidebars`, `listMenus`, `listMenuItems`: `contains` / `not_contains` with one value find substrings, as on every other list tool (BD read them as an exact match there, so a partial name returned no rows). A comma list with these operators on these six is refused with a message to send one value per call. `eq` stays the exact match.
+
+### Changed
+- `getDesignSettings`: the note on a setting that prints a text label says a new text is sent as literal text in that setting.
+
 ## [6.59.711] - 2026-12-02
 
 ### Changed
