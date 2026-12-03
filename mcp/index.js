@@ -2180,9 +2180,9 @@ function dsCss(ds, b, values) {
   if (b.css_tc && values[b.css_tc]) css += ` Its title colour (${b.css_tc}) is an inline style: override it with !important.`;
   if (b.css_pic) {
     css += dsRead(ds, values, "streaming_info_display") === "card_view"
-      ? " Card View is on: the photo is .pic::before."
+      ? " Card View is on: the photo is .pic::before, drawn above .pic-caption inside .pic, which hides overflow and is as tall as the two together: a height or min-height on .pic::before or .pic-caption pushes the caption text past the card edge, where it is cut off."
       : " The photo is the inline background-image of .pic; a script sets its height, so a CSS height loses." + DS_POST_DETAILS[dsRead(ds, values, "streaming_info_display") === "always_show" ? 1 : 0];
-    css += DS_CARD_COLUMNS;
+    css += DS_CARD_COLUMNS + " Style these selectors with updatePageCss (the homepage CSS): the look of a Streaming section needs no copy of its widget.";
   }
   if (b.markup_by) {
     const t = dsBy(ds, b.markup_by, values);
@@ -3745,7 +3745,7 @@ async function widgetCustomize(config, c) {
   const b = r && r.body;
   const row = b && typeof b === "object" && b.status === "success" ? (Array.isArray(b.message) ? b.message[0] : b.message) : null;
   const offCopy = b && typeof b === "object" && typeof b.message === "string" ? b.message.match(/^A disabled widget with this name already exists: DISABLED - (.+)$/) : null;
-  if (offCopy) return { status: "error", message: `The copy was not created: this site holds a disabled copy, "DISABLED - ${offCopy[1]}". updateWidget {widget_id, widget_name: "${offCopy[1]}"} on that copy switches it on; whole code fields in the same call replace its code. For a fresh copy of BD's widget: give that copy another widget_name, then send customize again.` };
+  if (offCopy) return { status: "error", message: `The copy was not created: this site holds a disabled copy, "DISABLED - ${offCopy[1]}". updateWidget {widget_id, widget_name: "${offCopy[1]}"} on that copy switches it on with the code it was saved with, not BD's current widget; whole code fields in the same call replace its code. For a fresh copy of BD's widget: give that copy another widget_name, then send customize again.` };
   if (!row || typeof row !== "object" || !row.widget_id) return { status: "error", message: `The copy was not created: ${b && typeof b === "object" && b.message ? (typeof b.message === "string" ? b.message : JSON.stringify(b.message)) : `HTTP ${r && r.status}`}` };
   const wid = Number(row.widget_id);
   const ref = await autoRefreshCache(config, AUTO_REFRESH_SCOPE.createWidget);

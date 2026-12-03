@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.716] - 2026-12-03
+
+### Fixed
+- `getDesignSettings` Streaming Events block: its note says the section shows its Linked Post Type as events, by start date, and that another kind of post is shown by putting that kind's Streaming section in the row with `home_rows`.
+- `getDesignSettings` Streaming blocks: the selectors are styled with `updatePageCss`; a Streaming section's look needs no copy of its widget. With Card View on, the block says the caption sits below the photo inside `.pic`, which hides overflow, so a height or min-height on `.pic::before` or `.pic-caption` cuts the caption text off.
+- `updateWidget` with `customize` when the site holds a disabled copy: the message says switching that copy on keeps the code it was saved with, not BD's current widget.
+
 ## [6.59.715] - 2026-12-03
 
 ### Fixed
