@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.724] - 2026-12-03
+
+### Fixed
+- Homepage section blocks and home.rows (map rev 2026-12-03.4): a background asked for on a homepage section goes on the Row selector, the row's own div, because the row's top and bottom spacing settings are padding on that div; a background on an element inside the row leaves the spacing outside the colour and the content touches its top edge. Butler had put a Streaming Members gradient on `.recent-members-section` inside the row: 90px of white above the colour, the title on its edge.
+
 ## [6.59.723] - 2026-12-03
 
 ### Changed
