@@ -2331,7 +2331,6 @@ async function dsfSiteWidgets(key, get) {
     let got = await list({ property: "is_default", property_value: "false", limit: 100 });
     if (!got) return { error: true, requests: 1 };
     let requests = got.requests;
-    // A super key reads the site table directly: rows carry no is_default and that filter matches nothing.
     if (!got.rows.length) {
       const all = await list({ limit: 100 }, (rows) => rows.some((w) => w && "is_default" in w));
       if (all) { requests += all.requests; got = all; }
@@ -8676,19 +8675,28 @@ function validateFilterArrayParity(args) {
   return null;
 }
 
-// The six merged list tools (Rule: Default-merge models) filter only with like / not_like: BD reads contains and
-// not_contains there as an exact match, so one value is sent as like / not_like; a comma list has no like form there.
+// The six merged list tools (Rule: Default-merge models): one like / contains value finds a substring, one not_like /
+// not_contains value excludes it. Some BD reads match a substring only with like, others only with contains (there like
+// needs a % the WAF strips, and a value with _ passes as an exact pattern): like is sent first; contains is sent when BD
+// refuses like, and beside it for a value with _, keeping the wider result (narrower for not_*), as one is a subset of the other.
 const MERGED_LIST_TOOLS = new Set(["listWidgets", "listForms", "listFormFields", "listSidebars", "listMenus", "listMenuItems"]);
 function mergedListOperators(tool, args) {
   const a = args, ops = Array.isArray(a.property_operator) ? a.property_operator : [a.property_operator], vals = Array.isArray(a.property_value) ? a.property_value : [a.property_value];
   for (let k = 0; k < ops.length; k++) {
     const l = String(ops[k]).toLowerCase();
-    if (l !== "contains" && l !== "not_contains") continue;
-    if (String(vals[k] === undefined ? "" : vals[k]).indexOf(",") > -1) return `property_operator ${l} with a comma list is not supported on ${tool}: send one value per call (it is matched as a substring with like).`;
-    ops[k] = l === "contains" ? "like" : "not_like";
+    if (l !== "contains" && l !== "not_contains" && l !== "like" && l !== "not_like") continue;
+    if (String(vals[k] === undefined ? "" : vals[k]).indexOf(",") > -1) return `property_operator ${l} with a comma in property_value is not supported on ${tool}: send one value per call, without a comma.`;
+    ops[k] = l === "contains" || l === "like" ? "like" : "not_like";
   }
   if (Array.isArray(a.property_operator)) a.property_operator = ops; else if (a.property_operator !== undefined) a.property_operator = ops[0];
   return null;
+}
+// Returns a copy of q with like / not_like as contains / not_contains and what it swapped: "pos", "neg", "mixed" or "".
+function likeAsContains(q) {
+  let pos = 0, neg = 0;
+  const swap = (o) => { const l = String(o).toLowerCase(); if (l === "like") pos++; if (l === "not_like") neg++; return l === "like" ? "contains" : l === "not_like" ? "not_contains" : o; };
+  const alt = Object.assign({}, q, { property_operator: Array.isArray(q.property_operator) ? q.property_operator.map(swap) : swap(q.property_operator) });
+  return { alt, swapped: pos && neg ? "mixed" : pos ? "pos" : neg ? "neg" : "" };
 }
 function validateFilterOperatorInArgs(args) {
   if (!args || typeof args !== "object") return null;
@@ -11755,7 +11763,14 @@ async function main() {
         queryParams["property_operator[]"] = metaFilterPairs.map(() => "=");
       }
 
-      const result = await makeRequest(config, toolDef.method, urlPath, queryParams, bodyParams, clearFields);
+      let result = await makeRequest(config, toolDef.method, urlPath, queryParams, bodyParams, clearFields);
+      const { alt, swapped } = MERGED_LIST_TOOLS.has(name) ? likeAsContains(queryParams) : { alt: null, swapped: "" };
+      const refused = JSON.stringify(result.body || "").indexOf("requires a SQL wildcard") > -1;
+      if (swapped && (refused || [].concat(queryParams.property_value).some((v) => String(v).indexOf("_") > -1))) {
+        const result2 = await makeRequest(config, toolDef.method, urlPath, alt, bodyParams, clearFields);
+        const n1 = Number(result.body && result.body.total), n2 = Number(result2.body && result2.body.total);
+        if (refused || (swapped === "pos" && n2 > n1) || (swapped === "neg" && n2 < n1)) result = result2;
+      }
 
       // EAV follow-up: parent update succeeded AND we had EAV fields queued.
       // Resolve parent PK (agent always supplies it on updateWebPage) and

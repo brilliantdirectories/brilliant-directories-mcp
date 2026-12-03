@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.713] - 2026-12-03
+
+### Fixed
+- `listWidgets`, `listForms`, `listFormFields`, `listSidebars`, `listMenus`, `listMenuItems`: `like` and `contains` with one value both match a substring, and `not_like` and `not_contains` both exclude one, on every BD read of these six (including values with `_`). A value with a comma is refused with a message to send one value per call.
+
+### Changed
+- A code comment in the `getDesignSettings` widget lookup is removed. No behaviour change.
+
 ## [6.59.712] - 2026-12-03
 
 ### Fixed
@@ -433,7 +441,7 @@ Proven on 60842 with a marker widget in each slot: every marker the homepage ren
 ## [6.59.659] - 2026-11-14
 
 ### Fixed
-- `getDesignSettings` and `find`: a site whose widget rows carry no `is_default` (a key that reads the site table directly) now gets its own widgets. Before, the `is_default=false` list came back empty, every Custom Content row showed `missing`, its colours and text were unread, and an assistant asked to change a homepage section by its heading could edit a different section.
+- `getDesignSettings` and `find`: a site whose widget rows carry no `is_default` now gets its own widgets. Before, the `is_default=false` list came back empty, every Custom Content row showed `missing`, its colours and text were unread, and an assistant asked to change a homepage section by its heading could edit a different section.
 
 ## [6.59.658] - 2026-11-14
 
