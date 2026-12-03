@@ -2172,8 +2172,19 @@ function dsRowCss(ds, b, values, css) {
 
 // Display Post Details, shared by every streaming section: the hover reveal and Card View are this setting, not CSS.
 const DS_POST_DETAILS = [" Display Post Details (streaming_info_display) is On Hover: each post is a photo whose title, text and button show only on hover. always_show shows them over the photo; card_view makes cards with the photo on top and the title, text and button below. It applies to every streaming section.", " Display Post Details (streaming_info_display) is Always Show: the title, text and button show over the photo. card_view makes cards with the photo on top and the title, text and button below. It applies to every streaming section."];
+// A widget that draws a homepage section: its look is the homepage CSS (the block names the selectors); a copy changes what it shows.
+function dsSectionOf(name) {
+  const ds = dsLoad();
+  const b = ds.m.blocks.find((x) => x.widget && /^section./.test(x.id) && dsExpand(ds.m, x.widget) === name);
+  return b ? ` "${name}" draws the homepage section ${b.title} (getDesignSettings block ${b.id}): its look is set with updatePageCss on the selectors that block names; a copy is for changing what it shows.` : "";
+}
+// The Streaming Jobs title and Linked Post Type setting names, for the example in a Linked Post Type note.
+function dsJobsNames(ds) {
+  const b = ds.m.blocks.find((x) => x.id === "section.recent-jobs");
+  return b ? `${b.fields[0].n} and ${b.fields.find((f) => f.l === "Linked Post Type").n}` : "its title and Linked Post Type";
+}
 // Homepage sections: a section's look is the homepage CSS, and a Streaming section shows the kind of post its title names.
-const DS_SECTION_CSS = " Style these selectors with updatePageCss (the homepage CSS): the look of a homepage section needs no copy of its widget.";
+const DS_SECTION_CSS = " Style these selectors with updatePageCss (the homepage CSS). Customize the section's widget only to change what it shows (fields, data, markup).";
 const DS_LINKED = "Two steps show a kind of post in a homepage row. 1: the row's content setting names that kind's Streaming section. 2: that section's Linked Post Type picks which post type of that kind it reads. This setting never changes the section's kind: each section reads, sorts and hides posts its own kind's way.";
 // Streaming card columns are Bootstrap col-* divs that stack on a phone (and slides when the carousel is on).
 const DS_CARD_COLUMNS = " The cards' columns come from this block's Results Per Row setting and stack one per row on a phone. Set the number of columns with that setting. Do not set display, grid, flex or width on the cards' container or on their col-* column divs: that keeps the cards side by side on a phone and breaks the carousel.";
@@ -3750,7 +3761,7 @@ async function widgetCustomize(config, c) {
   const b = r && r.body;
   const row = b && typeof b === "object" && b.status === "success" ? (Array.isArray(b.message) ? b.message[0] : b.message) : null;
   const offCopy = b && typeof b === "object" && typeof b.message === "string" ? b.message.match(/^A disabled widget with this name already exists: DISABLED - (.+)$/) : null;
-  if (offCopy) return { status: "error", message: `The copy was not created: this site holds a disabled copy, "DISABLED - ${offCopy[1]}". updateWidget {widget_id, widget_name: "${offCopy[1]}"} on that copy switches it on with the code it was saved with, not BD's current widget; whole code fields in the same call replace its code. For a fresh copy of BD's widget: give that copy another widget_name, then send customize again.` };
+  if (offCopy) return { status: "error", message: `The copy was not created: this site holds a disabled copy, "DISABLED - ${offCopy[1]}". updateWidget {widget_id, widget_name: "${offCopy[1]}"} on that copy switches it on with the code it was saved with, not BD's current widget; whole code fields in the same call replace its code. For a fresh copy of BD's widget: give that copy another widget_name, then send customize again.` + dsSectionOf(offCopy[1]) };
   if (!row || typeof row !== "object" || !row.widget_id) return { status: "error", message: `The copy was not created: ${b && typeof b === "object" && b.message ? (typeof b.message === "string" ? b.message : JSON.stringify(b.message)) : `HTTP ${r && r.status}`}` };
   const wid = Number(row.widget_id);
   const ref = await autoRefreshCache(config, AUTO_REFRESH_SCOPE.createWidget);
@@ -3861,7 +3872,7 @@ function dsBlock(ds, b, got) {
     const linked = out.settings.find((x) => x.label === "Linked Post Type");
     const rb = linked && b.widget ? udsRowsBlock(ds) : null;
     const at = rb ? rb.rows.findIndex((r) => dsRowValue(ds.m, values[r]) === dsExpand(ds.m, b.widget)) : -1;
-    if (at >= 0) linked.note += ` This section is in row ${rb.N[0] + at}: its content setting is ${rb.rows[at]}; step 1 sets it to that kind's section, such as "${dsExpand(ds.m, "D:Recent Jobs")}".`;
+    if (at >= 0) linked.note += ` This section is in row ${rb.N[0] + at}: its content setting is ${rb.rows[at]}; step 1 sets it to that kind's section, such as "${dsExpand(ds.m, "D:Recent Jobs")}". After step 1 the row shows the new section, whose title and Linked Post Type are its own settings (jobs: ${dsJobsNames(ds)} in section.recent-jobs).`;
     if (addon) for (const x of out.settings) delete x.needs_addon;
   }
   const idle = out.settings && out.settings.length > 1 ? out.settings[0].no_visible_effect_while : undefined;

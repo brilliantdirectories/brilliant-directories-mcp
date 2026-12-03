@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.719] - 2026-12-03
+
+### Fixed
+- `getDesignSettings`, homepage section blocks: style with `updatePageCss`; customize the section's widget only to change what it shows (fields, data, markup). Replaces 6.59.717's "needs no copy of its widget", which read as never.
+- Linked Post Type note, section on the homepage: after the row swap the new section's title and Linked Post Type are its own settings (jobs: custom_124 and custom_193 in section.recent-jobs).
+- `updateWidget` `customize` refused by a disabled copy of a widget that draws a homepage section: the message names the section and its block, and says its look is set with `updatePageCss`.
+
 ## [6.59.718] - 2026-12-03
 
 ### Fixed
