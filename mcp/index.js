@@ -8681,6 +8681,8 @@ function validateFilterArrayParity(args) {
 const MERGED_LIST_TOOLS = new Set(["listWidgets", "listForms", "listFormFields", "listSidebars", "listMenus", "listMenuItems"]);
 function mergedListOperators(tool, args) {
   const a = args, ops = Array.isArray(a.property_operator) ? a.property_operator : [a.property_operator], vals = Array.isArray(a.property_value) ? a.property_value : [a.property_value];
+  if (vals.length > ops.length && ops.length === 1 && /^(not_)?in$/i.test(String(ops[0]))) { a.property_value = vals.join(","); return null; }
+  if (vals.length > ops.length) return `property_value has ${vals.length} values for ${ops.length} property_operator on ${tool}: send one value per call, or a comma list with in / not_in.`;
   for (let k = 0; k < ops.length; k++) {
     const l = String(ops[k]).toLowerCase();
     if (l !== "contains" && l !== "not_contains" && l !== "like" && l !== "not_like") continue;

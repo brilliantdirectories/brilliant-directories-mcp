@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.715] - 2026-12-03
+
+### Fixed
+- `listWidgets`, `listForms`, `listFormFields`, `listSidebars`, `listMenus`, `listMenuItems`: `property_value` sent as an array with one `in` / `not_in` is sent as a comma list (BD read only the first array value). An array with any other single operator is refused with a message to send one value per call. Before, BD used the first value and dropped the rest without saying so.
+- Instructions: on these six, `in` / `not_in` take a comma list of exact values, so many names are checked in one call.
+
 ## [6.59.714] - 2026-12-03
 
 ### Fixed
