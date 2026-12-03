@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.714] - 2026-12-03
+
+### Fixed
+- `listWidgets`, `listForms`, `listFormFields`, `listSidebars`, `listMenus`, `listMenuItems`: a `like` / `contains` value with `_` matches a substring with `_` literal on every BD read (before, one read could run it as a pattern).
+- Instructions and these six tool descriptions: a call without `is_default` returns the site's records and can leave master defaults out; `is_default=true` reads master defaults.
+
 ## [6.59.713] - 2026-12-03
 
 ### Fixed

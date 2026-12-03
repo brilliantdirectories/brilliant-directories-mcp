@@ -6,7 +6,7 @@
     "url": "https://github.com/brilliantdirectories/brilliant-directories-mcp",
     "source": "github"
   },
-  "version": "6.59.713",
+  "version": "6.59.714",
   "remotes": [
     {
       "type": "streamable-http",
@@ -31,7 +31,7 @@
     {
       "registryType": "npm",
       "identifier": "brilliant-directories-mcp",
-      "version": "6.59.713",
+      "version": "6.59.714",
       "transport": {
         "type": "stdio"
       },

@@ -8676,9 +8676,8 @@ function validateFilterArrayParity(args) {
 }
 
 // The six merged list tools (Rule: Default-merge models): one like / contains value finds a substring, one not_like /
-// not_contains value excludes it. Some BD reads match a substring only with like, others only with contains (there like
-// needs a % the WAF strips, and a value with _ passes as an exact pattern): like is sent first; contains is sent when BD
-// refuses like, and beside it for a value with _, keeping the wider result (narrower for not_*), as one is a subset of the other.
+// not_contains value excludes it. One BD read matches a substring with like, the other only with contains (there like needs
+// a % the WAF strips, and a value with _ runs as a pattern): like is sent, and contains when the read is the second one.
 const MERGED_LIST_TOOLS = new Set(["listWidgets", "listForms", "listFormFields", "listSidebars", "listMenus", "listMenuItems"]);
 function mergedListOperators(tool, args) {
   const a = args, ops = Array.isArray(a.property_operator) ? a.property_operator : [a.property_operator], vals = Array.isArray(a.property_value) ? a.property_value : [a.property_value];
@@ -8691,12 +8690,17 @@ function mergedListOperators(tool, args) {
   if (Array.isArray(a.property_operator)) a.property_operator = ops; else if (a.property_operator !== undefined) a.property_operator = ops[0];
   return null;
 }
-// Returns a copy of q with like / not_like as contains / not_contains and what it swapped: "pos", "neg", "mixed" or "".
+// Returns a copy of q with like / not_like as contains / not_contains, or null when q has neither.
 function likeAsContains(q) {
-  let pos = 0, neg = 0;
-  const swap = (o) => { const l = String(o).toLowerCase(); if (l === "like") pos++; if (l === "not_like") neg++; return l === "like" ? "contains" : l === "not_like" ? "not_contains" : o; };
+  let n = 0;
+  const swap = (o) => { const l = String(o).toLowerCase(); if (l === "like" || l === "not_like") n++; return l === "like" ? "contains" : l === "not_like" ? "not_contains" : o; };
   const alt = Object.assign({}, q, { property_operator: Array.isArray(q.property_operator) ? q.property_operator.map(swap) : swap(q.property_operator) });
-  return { alt, swapped: pos && neg ? "mixed" : pos ? "pos" : neg ? "neg" : "" };
+  return n ? alt : null;
+}
+// One-row like with a plain value on the same column: BD refuses it only on the read where contains matches substrings.
+function likeProbe(q) {
+  const i = [].concat(q.property_operator).findIndex((o) => /^(not_)?like$/i.test(String(o)));
+  return { property: [].concat(q.property)[i], property_value: "a", property_operator: "like", limit: 1 };
 }
 function validateFilterOperatorInArgs(args) {
   if (!args || typeof args !== "object") return null;
@@ -11764,13 +11768,12 @@ async function main() {
       }
 
       let result = await makeRequest(config, toolDef.method, urlPath, queryParams, bodyParams, clearFields);
-      const { alt, swapped } = MERGED_LIST_TOOLS.has(name) ? likeAsContains(queryParams) : { alt: null, swapped: "" };
-      const refused = JSON.stringify(result.body || "").indexOf("requires a SQL wildcard") > -1;
-      if (swapped && (refused || [].concat(queryParams.property_value).some((v) => String(v).indexOf("_") > -1))) {
-        const result2 = await makeRequest(config, toolDef.method, urlPath, alt, bodyParams, clearFields);
-        const n1 = Number(result.body && result.body.total), n2 = Number(result2.body && result2.body.total);
-        if (refused || (swapped === "pos" && n2 > n1) || (swapped === "neg" && n2 < n1)) result = result2;
+      const alt = MERGED_LIST_TOOLS.has(name) ? likeAsContains(queryParams) : null;
+      let refused = !!alt && JSON.stringify(result.body || "").indexOf("requires a SQL wildcard") > -1;
+      if (alt && !refused && [].concat(queryParams.property_value).some((v) => String(v).indexOf("_") > -1)) {
+        refused = JSON.stringify((await makeRequest(config, "GET", urlPath, likeProbe(queryParams), null)).body || "").indexOf("requires a SQL wildcard") > -1;
       }
+      if (refused) result = await makeRequest(config, toolDef.method, urlPath, alt, bodyParams, clearFields);
 
       // EAV follow-up: parent update succeeded AND we had EAV fields queued.
       // Resolve parent PK (agent always supplies it on updateWebPage) and
