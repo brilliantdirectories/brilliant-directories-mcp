@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.721] - 2026-12-03
+
+### Fixed
+- `in_row` note names the section, its row and its setting, and says other content in the row (members, events, jobs, any post type, reviews, categories, Custom Content) is one write to that setting, not a change to this section's widget or settings. 6.59.720's "a different section" did not match an ask like "show our events instead": Butler rewrote the Streaming Members widget.
+- Homepage section CSS note and the disabled-copy refusal: a copy of a section's widget changes how it draws its own kind of records; "what it shows (fields, data, markup)" read as licence to switch the data.
+
 ## [6.59.720] - 2026-12-03
 
 ### Changed

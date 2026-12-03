@@ -2176,11 +2176,12 @@ const DS_POST_DETAILS = [" Display Post Details (streaming_info_display) is On H
 function dsSectionOf(name) {
   const ds = dsLoad();
   const b = ds.m.blocks.find((x) => x.widget && /^section./.test(x.id) && dsExpand(ds.m, x.widget) === name);
-  return b ? ` "${name}" draws the homepage section ${b.title} (getDesignSettings block ${b.id}): its look is set with updatePageCss on the selectors that block names; a copy is for changing what it shows.` : "";
+  return b ? ` "${name}" draws the homepage section ${b.title} (getDesignSettings block ${b.id}): its look is set with updatePageCss on the selectors that block names; a copy is for changing how it draws its own kind of records, and other content in its row is another section.` : "";
 }
 // Homepage sections: a section's look is the homepage CSS, and a Streaming section shows the kind of post its title names.
-const DS_SECTION_CSS = " Style these selectors with updatePageCss (the homepage CSS). Customize the section's widget only to change what it shows (fields, data, markup).";
-const DS_IN_ROW = "To show a different section in this row: updateDesignSettings with this setting set to that section's widget name (block home.rows lists them). This block's settings set up this section only; every section's settings are in its own block.";
+const DS_SECTION_CSS = " Style these selectors with updatePageCss (the homepage CSS). Customize the section's widget only to change how it draws its own kind of records (which of their fields, the markup); other content in its row is another section (in_row).";
+// The row record's note: what a row shows is its content setting, and another kind of content is another section, never this one's widget.
+const dsInRow = (title, N, setting) => `${title} is in row ${N} because ${setting} names its widget. Other content in this row (members, events, jobs or posts of any type, reviews, categories, a Custom Content block) is one write: updateDesignSettings ${setting} set to that section's widget name (block home.rows lists them). Each section reads, sorts and hides its own kind of records, so this section's widget and settings are not changed for it.`;
 const DS_LINKED = "Two steps show a kind of post in a homepage row. 1: the row's content setting (in_row) names that kind's Streaming section. 2: that section's Linked Post Type picks which post type of that kind it reads. This setting never changes the section's kind: each section reads, sorts and hides posts its own kind's way.";
 // Streaming card columns are Bootstrap col-* divs that stack on a phone (and slides when the carousel is on).
 const DS_CARD_COLUMNS = " The cards' columns come from this block's Results Per Row setting and stack one per row on a phone. Set the number of columns with that setting. Do not set display, grid, flex or width on the cards' container or on their col-* column divs: that keeps the cards side by side on a phone and breaks the carousel.";
@@ -3836,7 +3837,7 @@ function dsBlock(ds, b, got) {
   const out = { block: b.id, title: b.title };
   const rb = b.widget ? udsRowsBlock(ds) : null;
   const at = rb ? rb.rows.findIndex((r) => dsRowValue(ds.m, values[r]) === dsExpand(ds.m, b.widget)) : -1;
-  if (at >= 0) out.in_row = { row: rb.N[0] + at, setting: rb.rows[at], note: DS_IN_ROW };
+  if (at >= 0) out.in_row = { row: rb.N[0] + at, setting: rb.rows[at], note: dsInRow(b.title, rb.N[0] + at, rb.rows[at]) };
   if (b.note) out.note = b.note;
   const css = dsCss(ds, b, values);
   if (css) out.css = css;
