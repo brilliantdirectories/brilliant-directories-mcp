@@ -2225,6 +2225,29 @@ function dsEventsOrder(values, addons) {
 
 // Hero extra content: the two site widgets the homepage prints inside the hero. One list request, kept as long as the read cache.
 const DS_EXTRA = ["Bootstrap Theme - Homepage Search - Extra Content Above", "Bootstrap Theme - Homepage Search - Extra Content Below"];
+// Writes that break the homepage hero are refused with the way that works: editing or copying BD's homepage layout widget,
+// editing a disabled copy (BD prints no widget named "DISABLED - ..."), and a second shortcode for an Extra Content widget,
+// which already prints by itself inside the hero.
+const HERO_LAYOUT = "Bootstrap Theme - Homepage";
+const HERO_EXTRA_SC = /\[widget=\s*Bootstrap Theme - Homepage Search - Extra Content (Above|Below)\s*\]/i;
+const HERO_LAYOUT_NO = `${HERO_LAYOUT} is the homepage layout, which BD keeps current: it is never edited or copied. Content beside the hero text: a site widget named in the design setting secondary_hero_content_homepage (getDesignSettings block hero.secondary). Extra Content Above or Below: change that widget's own widget_style.`;
+const HERO_EXTRA_NO = "[widget=Bootstrap Theme - Homepage Search - Extra Content Above] and [widget=... Extra Content Below] print by themselves inside the homepage hero, under both hero columns; a second shortcode prints the widget twice. To place or align one, change that widget's own widget_style (getDesignSettings block hero.secondary).";
+async function heroWriteGuard(config, tool, args) {
+  if ((tool !== "updateWidget" && tool !== "createWidget") || !args || typeof args !== "object") return null;
+  let current = "";
+  if (tool === "updateWidget" && /^\d+$/.test(String(args.widget_id ?? ""))) {
+    const r = await makeRequest(config, "GET", `/api/v2/data_widgets/get/${Number(args.widget_id)}`, null, null).catch(() => null);
+    const row = r && r.body && (Array.isArray(r.body.message) ? r.body.message[0] : r.body.message && typeof r.body.message === "object" ? r.body.message : null);
+    const off = r && r.body && typeof r.body.message === "string" ? r.body.message.match(/^The widget "(DISABLED - .+)" is an internal widget/) : null;
+    current = row && row.widget_name ? String(row.widget_name) : off ? off[1] : "";
+  }
+  const named = typeof args.widget_name === "string" ? args.widget_name.trim() : "";
+  if ([named, current, typeof args.copy_of === "string" ? args.copy_of.trim() : ""].some((n) => dsfKey(n) === dsfKey(HERO_LAYOUT) || dsfKey(n) === dsfKey("DISABLED - " + HERO_LAYOUT))) return [HERO_LAYOUT_NO];
+  if (/^DISABLED - /i.test(current) && (named === "" || /^DISABLED - /i.test(named))) return [`${current} is a disabled copy: BD prints no widget whose name starts with "DISABLED - ", so a change to it shows nowhere. Change the widget the page prints.`];
+  if (DS_EXTRA.some((n) => dsfKey(n) === dsfKey(current || named))) return null;
+  const text = ["widget_data", "widget_style", "widget_javascript"].map((f) => (typeof args[f] === "string" ? args[f] : "")).join("\n") + (Array.isArray(args.replace) ? args.replace.map((e) => (e && typeof e.with === "string" ? e.with : "")).join("\n") : "");
+  return HERO_EXTRA_SC.test(text) ? [HERO_EXTRA_NO] : null;
+}
 const DS_EXTRA_LINE = "A site widget named exactly \"Bootstrap Theme - Homepage Search - Extra Content Above\" (or \"... Extra Content Below\") prints inside the hero for every hero type except Blank and the maps, in .homepage_settings > .col-md-12 after the title columns; a search box or call to action placed under sits between the two. Use it for hero markup no setting offers.";
 const _dsExtraCache = new Map();
 async function dsHeroExtra(config) {
@@ -10579,6 +10602,8 @@ async function main() {
 
     // Synthetic tool: updateDesignSettings — checks every value against the map, then one all-or-nothing write.
     if (name === "updateDesignSettings") {
+      const heroSet = args && args.settings && typeof args.settings === "object" ? args.settings : {};
+      if (Object.keys(heroSet).some((k) => typeof heroSet[k] === "string" && HERO_EXTRA_SC.test(heroSet[k]))) return { content: [{ type: "text", text: JSON.stringify({ status: "refused", problems: [HERO_EXTRA_NO] }) }], isError: true };
       const changed = await updateDesignSettings(config, args || {});
       return {
         content: [{ type: "text", text: JSON.stringify(changed) }],
@@ -11236,6 +11261,8 @@ async function main() {
 
       // updateWidget `replace`: the stored field with the substitutions applied is written exactly as if the
       // agent had sent the whole field, so every guard below still runs on it.
+      const heroNo = await heroWriteGuard(config, name, args);
+      if (heroNo) return { content: [{ type: "text", text: JSON.stringify({ status: "refused", problems: heroNo }) }], isError: true };
       if (name === "createWidget" && args && typeof args === "object" && typeof args.copy_of === "string") {
         const cp = await widgetCopyOf(config, args);
         if (cp.problems) return { content: [{ type: "text", text: JSON.stringify({ status: "refused", problems: cp.problems }) }], isError: true };

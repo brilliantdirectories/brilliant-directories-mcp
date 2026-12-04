@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.742] - 2026-12-04
+
+### Fixed
+
+- `updateWidget` / `createWidget` / `updateDesignSettings` refuse three writes that break the homepage hero, each with the way that works:
+  - editing or copying (`customize`, `copy_of`) the widget Bootstrap Theme - Homepage, BD's homepage layout, or its disabled copy: content beside the hero text is a site widget named in `secondary_hero_content_homepage`;
+  - editing a widget disabled in the admin (stored as "DISABLED - ..."), which BD never prints;
+  - a `[widget=Bootstrap Theme - Homepage Search - Extra Content Above]` or `Below` shortcode in another widget or in a design setting, which prints that widget a second time.
+- The design-map notes already said this; a request with a picked hero widget edited the layout widget and its disabled copy anyway.
+
 ## [6.59.741] - 2026-12-04
 
 ### Fixed
