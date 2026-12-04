@@ -1151,7 +1151,7 @@ Do NOT auto-set `facebook_image` - needs a user-uploaded asset.
 
 **On these pages, NEVER set `max-width` or `margin: auto` in `content_css` on any selector.** BD's layout owns width. If a full-width page needs a contained section, use `<div class="container">` in `content` — it's the system global.
 
-Location + Sidebar CRUD are read-only by design in this MCP (create/delete deliberately omitted to prevent collisions with BD's auto-seeding and system layouts).
+Location CRUD is read-only by design in this MCP (create/delete deliberately omitted to prevent collisions with BD's auto-seeding). Sidebars: **Rule: Sidebars**.
 
 ### Rule: Post search-results SEO pages (`seo_type=data_category`)
 
@@ -1193,7 +1193,7 @@ The homepage's visible content is built from **Design Settings**, NOT edited wit
 
 **When setting a sidebar on any page or post type**, the name must match one of:
 
-**(a) The Master Default Sidebars** (always available, never in `listSidebars` output - hardcoded in BD core, verbatim order from the admin UI dropdown):
+**(a) The Master Default Sidebars** (always available; `listSidebars` returns them with `is_default: true` and `sidebar_id: null`; verbatim order from the admin UI dropdown):
 
 - `Global Website Search`
 - `Member Profile Page`
@@ -1203,6 +1203,8 @@ The homepage's visible content is built from **Design Settings**, NOT edited wit
 - `Post Single Page`
 
 **(b) A custom sidebar row returned by `listSidebars`.**
+
+**A sidebar's widgets:** `listSidebars` returns `widgets` (names, top to bottom) on every sidebar, master defaults included; `getSidebar` on the site's own. `setSidebarWidgets` sets a site sidebar's widgets in order and creates the sidebar with `create: true`. A master default is never changed: `setSidebarWidgets` with its exact name and `create: true` makes the site's copy with the same name, which replaces the master on this site; later calls change the copy. A plan's checkout sidebar is the plan's `signup_sidebar` (`updateMembershipPlan`).
 
 Empty string = no sidebar.
 

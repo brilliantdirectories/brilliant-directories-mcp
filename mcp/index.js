@@ -1077,7 +1077,17 @@ function pcssValidate(args, lim) {
   }
   const entries = [];
   const seen = new Set();
-  for (const r of rulesIn) {
+  for (const r0 of rulesIn) {
+    let r = r0;
+    // A rule's declarations sent under another name (seen in production: declarations, styles, remove) are its css.
+    if (r && typeof r === "object" && !Array.isArray(r) && r.css === undefined) {
+      const alt = r.declarations !== undefined ? r.declarations : r.styles !== undefined ? r.styles : r.style !== undefined ? r.style : r.properties;
+      let css;
+      if (typeof alt === "string") css = alt;
+      else if (alt && typeof alt === "object" && !Array.isArray(alt) && Object.values(alt).every((v) => typeof v === "string" || typeof v === "number")) css = Object.keys(alt).map((k) => `${k}: ${alt[k]};`).join(" ");
+      else if (alt === undefined && r.remove === true) css = "";
+      if (css !== undefined) r = Object.assign({}, r, { css });
+    }
     if (!r || typeof r !== "object" || typeof r.selector !== "string" || r.selector.trim() === "" || typeof r.css !== "string") {
       refused.push(`Send 1 to ${maxRules} rules, each with a selector and css. To remove a rule, send its css as an empty string.`);
       continue;
@@ -2929,7 +2939,7 @@ async function dsfFind(ds, got, text, key, get) {
   const hl = out.hits.some((h) => /^hero/.test(h.block || "")) ? dsHeroLayout(values) : null;
   if (hl) out.hero_layout = hl;
   const sbs = dsHomeSidebars(ds, got);
-  if (sbs.length) out.not_searched = sbs.map((x) => `sidebar "${x.sidebar}" in ${x.at} (${x.block}): the API does not list a sidebar's widgets; the owner sees them in the admin Sidebar Manager`);
+  if (sbs.length) out.not_searched = sbs.map((x) => `sidebar "${x.sidebar}" in ${x.at} (${x.block}): its widgets were not searched; a site sidebar lists them in listSidebars widgets, a master default's are in the admin Sidebar Manager`);
   out.searched = searched;
   if (skipped.length) out.skipped = skipped;
   if (missing.length) out.missing_widgets = missing;
@@ -3072,6 +3082,28 @@ function dsfLooseAll(raw, find) {
   }
   return out;
 }
+// For a find that is not in the text: up to two exact slices of the text (one line, or one tag-free run of a long line) that hold
+// the most of its words, entities decoded and case ignored, so the call can be sent again without reading the field first.
+function dsfNearest(raw, find) {
+  const words = (t) => (String(t).replace(/&amp;/g, "&").replace(/&nbsp;/g, " ").replace(/&#0?39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&[a-z]+;/g, " ").toLowerCase().match(/[a-z0-9]{2,}/g) || []);
+  const want = Array.from(new Set(words(find)));
+  if (!want.length || !raw) return [];
+  const segs = [];
+  let pos = 0;
+  for (const line of raw.split("\n")) {
+    if (line.length <= 240) segs.push({ at: pos, text: line });
+    else { const re = /[^<>]{3,}/g; let m; while ((m = re.exec(line)) && segs.length < 20000) segs.push({ at: pos + m.index, text: m[0] }); }
+    pos += line.length + 1;
+  }
+  const scored = [];
+  for (const s of segs) {
+    const have = new Set(words(s.text));
+    const hit = want.filter((w) => have.has(w)).length;
+    if (hit && hit / want.length >= 0.5) scored.push({ score: hit / want.length, len: s.text.trim().length, text: s.text.trim() });
+  }
+  scored.sort((a, b) => b.score - a.score || a.len - b.len);
+  return scored.map((s) => s.text.slice(0, 240)).filter((t, k, all) => t && all.indexOf(t) === k).slice(0, 2);
+}
 // The CSS rule that holds position p, on one line: what the rule says after an edit.
 function dsfRuleAt(css, p) {
   const open = css.lastIndexOf("{", p);
@@ -3122,7 +3154,12 @@ function dsfReplacePlan(row, list, fields = DSF_REPLACE_FIELDS, sent) {
         n = dsfCount(t0, e.find);
       }
     }
-    if (n === 0) return problems.push(`${at}: not found in ${e.field}: read the field or call getDesignSettings find.`);
+    if (n === 0) {
+      const near = dsfNearest(t0, e.find);
+      return problems.push(near.length
+        ? `${at}: not found in ${e.field}. Its closest text, exact: ${near.map((t) => JSON.stringify(t)).join(" and ")}. A find copied from that text is found.`
+        : `${at}: not found in ${e.field}: read the field or call getDesignSettings find.`);
+    }
     if (e.nth !== undefined && n < e.nth) return problems.push(`${at}: nth is ${e.nth} but find occurs ${n} ${n === 1 ? "time" : "times"} in ${e.field}.`);
     if (n > 1 && !e.all && e.nth === undefined) return problems.push(`${at}: found ${n} times in ${e.field}: add nth (1..${n}) for one, or all:true for every one.`);
     counts[e.field] = (counts[e.field] || 0) + (e.all ? n : 1);
@@ -4510,7 +4547,7 @@ async function udsCheck(config, ds, idx, e, R, addons, lists) {
 
 // Checks on the state after this call (stored values overlaid with it). Each runs only when the call
 // touches one of the settings it reads, so a call is never refused for a state it leaves alone.
-async function udsCross(config, ds, entries, R, lists, refused) {
+async function udsCross(config, ds, entries, R, lists, refused, rowsView) {
   const m = ds.m;
   const out = [];
   const touched = new Set(entries.map((e) => e.name));
@@ -4547,7 +4584,10 @@ async function udsCross(config, ds, entries, R, lists, refused) {
     const on = `section_${N}_background_enabled`;
     const bg = `section_${N}_background`;
     if ((touched.has(on) || touched.has(bg)) && R[on] === "1" && !udsColour(String(R[bg] === undefined ? "" : R[bg]), bg)) {
-      add(bg, `Section ${N}: a background switched on with no colour prints black. Send ${bg} as rgb(R, G, B), or ${on} "0".`);
+      const rv = rowsView ? rowsView.find((v) => String(v.row) === N) : null;
+      add(bg, rv
+        ? `Section ${N} (${rv.block}): its background is switched on with no colour, which prints black. home_rows sets the rows in this call, so section_${N}_* settings are left out: send this row's entry in home_rows as {"block": "${rv.block}", "background": "rgb(R, G, B)"}, or "background": "" for none.`
+        : `Section ${N}: a background switched on with no colour prints black. Send ${bg} as rgb(R, G, B), or ${on} "0".`);
     }
   });
   return out;
@@ -4617,9 +4657,19 @@ function udsInput(ds, args) {
       return v;
     }
   };
+  const settings = parse(args.settings);
+  // user_named and dry_run sent inside settings (seen in production) are call flags, never design settings.
+  if (settings && typeof settings === "object" && !Array.isArray(settings)) {
+    args = Object.assign({}, args);
+    for (const k of ["user_named", "dry_run"]) {
+      if (!Object.prototype.hasOwnProperty.call(settings, k)) continue;
+      const v = settings[k];
+      delete settings[k];
+      if (args[k] === undefined || args[k] === null) args[k] = v === true || v === "true" || v === 1 || v === "1" ? true : v === false || v === "false" || v === 0 || v === "0" ? false : v;
+    }
+  }
   for (const k of Object.keys(args)) if (!["settings", "home_rows", "undo", "dry_run", "user_named"].includes(k)) add(k, "Unknown key. Send settings and/or home_rows (or undo), dry_run and user_named.");
   if (args.user_named !== undefined && args.user_named !== null && typeof args.user_named !== "boolean") add("user_named", "Send true or false.");
-  const settings = parse(args.settings);
   const undo = parse(args.undo);
   const rows = parse(args.home_rows);
   const hasS = settings !== undefined && settings !== null;
@@ -5285,7 +5335,7 @@ async function updateDesignSettings(config, args) {
     const p = await udsCheck(config, ds, idx, e, R, c.addons, lists);
     if (p) problems.push({ name: e.name, problem: p });
   }
-  const cross = await udsCross(config, ds, plan.filter((e) => idx.has(e.name)), R, lists, new Set(problems.map((p) => p.name)));
+  const cross = await udsCross(config, ds, plan.filter((e) => idx.has(e.name)), R, lists, new Set(problems.map((p) => p.name)), rows ? rows.view : null);
   for (const p of cross) problems.push(p);
   const ownHero = problems.some((p) => p.name === "custom_30") ? null : await udsOwnHero(config, cur, R, plan, input.user_named);
   if (ownHero) problems.push(ownHero);
@@ -5957,6 +6007,8 @@ const POST_FIELDS_ONLY_REQUESTABLE = new Set([
   ...POST_HTML_BODY_FIELDS,
   ...POST_TYPE_SUMMARY_PROMOTE,
   "total_clicks", "total_photos", "cover_photo_url", "cover_thumbnail_url",
+  "lat", "lon", "country_sn", "state_sn", "post_org_url", "post_date", "post_live_date", "post_updated", "post_token",
+  "post_clicks", "recurring_type", "sticky_post", "post_featured", "post_tags", "post_job", "post_video", "post_price", "image_imported",
 ]);
 
 function applyPostLean(body, includeFlags, fieldsOnly) {
@@ -6382,7 +6434,10 @@ const WEB_PAGE_LEAN_ALWAYS_KEEP = [
   "tablesExists",
 ];
 
-function applyWebPageLean(body, includeFlags) {
+// One page's read also keeps its meta tags: a question about one page's meta description was two reads on production.
+const WEB_PAGE_ONE_KEEP = ["meta_desc", "meta_keywords"];
+
+function applyWebPageLean(body, includeFlags, one) {
   if (!body || body.status !== "success") return body;
   const include = {
     content: !!includeFlags.include_content,
@@ -6392,7 +6447,7 @@ function applyWebPageLean(body, includeFlags) {
   const off = [];
   if (!include.content) off.push("content: include_content=1");
   if (!include.code) off.push("content_css, content_head, content_footer_html: include_code=1");
-  if (!include.extras) off.push("hero_*, meta, layout: include_extras=1");
+  if (!include.extras) off.push(one ? "hero_*, layout, sidebar, facebook_*: include_extras=1" : "hero_*, meta, layout: include_extras=1");
   if (off.length) body.omitted = off.join("; ");
   const shapeRow = (row) => {
     if (!row || typeof row !== "object") return row;
@@ -6406,7 +6461,7 @@ function applyWebPageLean(body, includeFlags) {
     // else (hero_*, meta_desc/keywords, facebook_*, all layout/toggle
     // fields, master_id, content_active, etc.).
     if (!include.extras) {
-      const keep = new Set(WEB_PAGE_LEAN_ALWAYS_KEEP);
+      const keep = new Set(one ? WEB_PAGE_LEAN_ALWAYS_KEEP.concat(WEB_PAGE_ONE_KEEP) : WEB_PAGE_LEAN_ALWAYS_KEEP);
       for (const k of Object.keys(row)) if (!keep.has(k)) delete row[k];
     }
     if (isHomeRecord(row)) row.design_note = HOME_DESIGN_NOTE;
@@ -6965,8 +7020,8 @@ const WRITE_KEEP_SETS = {
   createRedirect: ["redirect_id","type","old_filename","new_filename"],
   updateRedirect: ["redirect_id","type","old_filename","new_filename"],
 
-  // Membership plans (only the member dashboard header/footer are writable)
-  updateMembershipPlan: ["subscription_id","subscription_name","user_dashboard_header_widget","membership_dashboard_header_content","user_dashboard_footer_widget","membership_dashboard_footer_content"],
+  // Membership plans (name, member dashboard header/footer, checkout sidebar)
+  updateMembershipPlan: ["subscription_id","subscription_name","user_dashboard_header_widget","membership_dashboard_header_content","user_dashboard_footer_widget","membership_dashboard_footer_content","signup_sidebar","signup_promotion_widget"],
 
   // Smart lists
   createSmartList: ["smart_list_id","smart_list_name","smart_list_type","smart_list_created"],
@@ -8316,8 +8371,222 @@ async function _siteWidgetExists(domain, apiKey, widgetName) {
   } catch { return null; }
 }
 
-// updateMembershipPlan: a widget field takes " ", its own side's custom constant, or a site widget name. Returns an error message, or "".
+// A sidebar name the site's sidebar list returns: one of its own or a master default. Returns true, false, or null when BD could not be asked.
+async function _sidebarExists(domain, apiKey, name) {
+  try {
+    const url = new URL(`/api/v2/sidebars/get`, `https://${domain}`);
+    url.searchParams.append("property[]", "name");
+    url.searchParams.append("property_value[]", name);
+    url.searchParams.append("property_operator[]", "=");
+    url.searchParams.set("limit", "5");
+    const resp = await fetch(url.toString(), { method: "GET", headers: { "X-Api-Key": apiKey, Accept: "application/json" } });
+    if (!resp.ok) return null;
+    const body = await resp.json().catch(() => null);
+    if (!body) return null;
+    return (Array.isArray(body.message) ? body.message : []).some(r => r && r.name === name);
+  } catch { return null; }
+}
+
+// A placement of a widget in a sidebar is a data_widgets_rel row: data_id is the sidebar_id, widget_id holds the widget NAME.
+// Master defaults are not in the site's database, so the API cannot write them; a site sidebar named like one overrides it.
+const SIDEBAR_MASTER_NAMES = ["Global Website Search", "Member Profile Page", "Member Search Result", "Personal Post Feed", "Post Search Result", "Post Single Page"];
+const SIDEBAR_NAME_RE = /^[ A-Za-z0-9@&_-]+$/;
+
+function _sbBody(result) {
+  return result && result.body && typeof result.body === "object" ? result.body : null;
+}
+
+// The site's own sidebars and the master default names. Returns { own, masters } or { error }.
+async function _sidebarList(config) {
+  const res = await makeRequest(config, "GET", "/api/v2/sidebars/get", { limit: 100 }, null);
+  const body = _sbBody(res);
+  if (!body || body.status !== "success" || !Array.isArray(body.message)) return { error: `could not read the site's sidebars (${(body && body.message) || "HTTP " + (res && res.status)})` };
+  const own = [];
+  const masters = new Set(SIDEBAR_MASTER_NAMES.map((n) => n.toLowerCase()));
+  const masterRows = {};
+  for (const r of body.message) {
+    if (!r || !r.name) continue;
+    if (r.is_default === true || r.sidebar_id === null || r.sidebar_id === undefined || r.sidebar_id === "") {
+      masters.add(String(r.name).toLowerCase());
+      masterRows[String(r.name).toLowerCase()] = r;
+    } else own.push(r);
+  }
+  return { own, masters, masterRows };
+}
+
+// A master default sidebar's widget names, top to bottom: its placements carry its default_sidebar_id in data_id.
+// Returns { byMaster: {id: [names]} } or { error }.
+async function _masterSidebarWidgets(config, ids) {
+  const q = { property: ["data_id"], property_value: [ids.join(",")], property_operator: [ids.length === 1 ? "=" : "in"], limit: 100 };
+  const body = _sbBody(await makeRequest(config, "GET", "/api/v2/data_widgets_rel/get", q, null));
+  const empty = body && body.status === "error" && / not found$/.test(String(body.message));
+  if (!empty && (!body || body.status !== "success" || !Array.isArray(body.message))) return { error: "could not read the master sidebar's widgets" };
+  const byMaster = {};
+  for (const id of ids) byMaster[String(id)] = [];
+  for (const r of (empty ? [] : body.message).filter((x) => x && x.is_default === true && String(x.active) === "1" && x.widget_id).sort((a, b) => (Number(a.display_order) || 0) - (Number(b.display_order) || 0))) {
+    if (byMaster[String(r.data_id)]) byMaster[String(r.data_id)].push(String(r.widget_id));
+  }
+  return { byMaster };
+}
+
+// A widget a sidebar can hold: one of the site's own widgets or a master default listWidgets returns. true, false, or null when BD could not be asked.
+async function _widgetNameExists(domain, apiKey, widgetName) {
+  try {
+    const url = new URL(`/api/v2/data_widgets/get`, `https://${domain}`);
+    url.searchParams.append("property[]", "widget_name");
+    url.searchParams.append("property_value[]", widgetName);
+    url.searchParams.append("property_operator[]", "=");
+    url.searchParams.set("limit", "5");
+    const resp = await fetch(url.toString(), { method: "GET", headers: { "X-Api-Key": apiKey, Accept: "application/json" } });
+    if (!resp.ok) return null;
+    const body = await resp.json().catch(() => null);
+    if (!body) return null;
+    return (Array.isArray(body.message) ? body.message : []).some((r) => r && r.widget_name === widgetName);
+  } catch { return null; }
+}
+
+// Columns a site copy of a master default sidebar takes from the master, as BD admin's Customize copies the row.
+const SIDEBAR_COPY_COLUMNS = ["desc", "active", "separator", "css", "script", "short_code", "type", "div_id", "div_class"];
+
+// The site's own placements in these sidebars, in display order. Master rows (is_default, rel_id null) are left out.
+// Returns { bySidebar: {id: [rows]} } or { error }.
+async function _sidebarPlacements(config, ids) {
+  const q = ids.length === 1
+    ? { property: ["data_id"], property_value: [String(ids[0])], property_operator: ["="], limit: 100 }
+    : { property: ["data_id"], property_value: [ids.join(",")], property_operator: ["in"], limit: 100 };
+  const res = await makeRequest(config, "GET", "/api/v2/data_widgets_rel/get", q, null);
+  const body = _sbBody(res);
+  const empty = body && body.status === "error" && / not found$/.test(String(body.message));
+  if (!empty && (!body || body.status !== "success" || !Array.isArray(body.message))) return { error: `could not read the sidebar's widgets (${(body && body.message) || "HTTP " + (res && res.status)})` };
+  const bySidebar = {};
+  for (const id of ids) bySidebar[String(id)] = [];
+  for (const r of empty ? [] : body.message) {
+    if (!r || r.is_default === true || r.rel_id === null || r.rel_id === undefined || r.rel_id === "") continue;
+    const k = String(r.data_id);
+    if (bySidebar[k]) bySidebar[k].push(r);
+  }
+  for (const k of Object.keys(bySidebar)) bySidebar[k].sort((a, b) => (Number(a.display_order) || 0) - (Number(b.display_order) || 0) || Number(a.rel_id) - Number(b.rel_id));
+  return { bySidebar, complete: empty || !(Number(body.total) > body.message.length) };
+}
+
+function _sidebarWidgetNames(rows) {
+  return rows.filter((r) => String(r.active) === "1" && r.widget_id).map((r) => String(r.widget_id));
+}
+
+// Synthetic tool: setSidebarWidgets — makes a site sidebar's placements exactly the given widgets, in order.
+async function setSidebarWidgets(config, args) {
+  const fail = (message) => ({ status: "error", message: "Nothing was written. " + message });
+  const name = typeof args.name === "string" ? args.name.trim() : "";
+  if (!name) return fail("name is required: the sidebar's exact name.");
+  const widgets = Array.isArray(args.widgets) ? args.widgets.map((w) => (typeof w === "string" ? w.trim() : "")) : null;
+  if (!widgets || widgets.length < 1 || widgets.length > 20) return fail("widgets takes 1 to 20 widget names, top to bottom.");
+  if (widgets.some((w) => !w)) return fail("Each entry of widgets is a widget_name string.");
+  const dup = widgets.filter((w, i) => widgets.indexOf(w) !== i);
+  if (dup.length) return fail(`A widget is listed twice: ${Array.from(new Set(dup)).join(", ")}.`);
+
+  const list = await _sidebarList(config);
+  if (list.error) return fail(list.error + ". Send the same call again.");
+  let sidebar = list.own.find((r) => r.name === name) || list.own.find((r) => String(r.name).toLowerCase() === name.toLowerCase()) || null;
+  const create = !sidebar;
+  const master = create ? (list.masterRows[name.toLowerCase()] || null) : null;
+  if (create && list.masters.has(name.toLowerCase()) && !master) return fail(`"${name}" is a master default sidebar this API does not list for this site.`);
+  if (master && args.create !== true) return fail(`"${name}" is a master default sidebar. A master is never changed: send create: true to make this site's own copy of it, with the same name, holding these widgets. The copy replaces the master on this site.`);
+  if (create && !master) {
+    if (args.create !== true) return fail(`"${name}" is not a sidebar of this site. Send create: true to create it.`);
+    if (!SIDEBAR_NAME_RE.test(name) || name.length > 100) return fail("A sidebar name takes letters, digits, spaces and - @ & _ only, up to 100 characters.");
+  }
+
+  const checks = await Promise.all(widgets.map((w) => _widgetNameExists(config.domain, config.apiKey, w)));
+  if (checks.some((c) => c === null)) return fail("Could not check the widget names (BD did not answer). Send the same call again.");
+  const bad = widgets.filter((w, i) => !checks[i]);
+  if (bad.length) return fail(`Not widgets of this site: ${bad.join(", ")}. Use exact widget_name values from listWidgets.`);
+
+  let masterWidgets = null;
+  if (master) {
+    const mw = master.default_sidebar_id ? await _masterSidebarWidgets(config, [String(master.default_sidebar_id)]) : { error: "no default_sidebar_id" };
+    if (mw.error) return fail(`Could not read the widgets of the master "${master.name}" (${mw.error}). Send the same call again.`);
+    masterWidgets = mw.byMaster[String(master.default_sidebar_id)];
+    if (masterWidgets.join("\n") === widgets.join("\n")) return fail(`These are the widgets of the master "${master.name}" in its order, so no copy is made.`);
+  }
+
+  let rows = [];
+  if (create) {
+    const row = { name: master ? String(master.name) : name, active: 1 };
+    if (master) for (const c of SIDEBAR_COPY_COLUMNS) if (master[c] !== undefined && master[c] !== null) row[c] = master[c];
+    const res = await makeRequest(config, "POST", "/api/v2/sidebars/create", null, row);
+    const body = _sbBody(res);
+    const rec = body && body.status === "success" ? (Array.isArray(body.message) ? body.message[0] : body.message) : null;
+    let id = rec && typeof rec === "object" ? rec.sidebar_id : null;
+    if (!id && body && body.status === "success") {
+      const again = await _sidebarList(config);
+      const hit = again.own ? again.own.find((r) => r.name === row.name) : null;
+      id = hit ? hit.sidebar_id : null;
+    }
+    if (!id) return fail(`The sidebar was not created (${(body && body.message && typeof body.message === "string" ? body.message : "HTTP " + (res && res.status))}).`);
+    sidebar = { sidebar_id: String(id), name: row.name };
+  } else {
+    const read = await _sidebarPlacements(config, [sidebar.sidebar_id]);
+    if (read.error) return fail(read.error + ". Send the same call again.");
+    rows = read.bySidebar[String(sidebar.sidebar_id)];
+  }
+  const id = String(sidebar.sidebar_id);
+  const before = _sidebarWidgetNames(rows);
+
+  const failed = [];
+  const keep = new Set();
+  for (let i = 0; i < widgets.length; i++) {
+    const row = rows.find((r) => String(r.widget_id) === widgets[i] && !keep.has(r.rel_id));
+    if (row) {
+      keep.add(row.rel_id);
+      if (Number(row.display_order) === i + 1 && String(row.active) === "1") continue;
+      const b = _sbBody(await makeRequest(config, "PUT", "/api/v2/data_widgets_rel/update", null, { rel_id: row.rel_id, display_order: i + 1, active: 1 }));
+      if (!b || b.status !== "success") failed.push(`move ${widgets[i]}`);
+    } else {
+      const b = _sbBody(await makeRequest(config, "POST", "/api/v2/data_widgets_rel/create", null, { widget_id: widgets[i], data_id: id, sidebar_id: id, active: 1, display_order: i + 1 }));
+      if (!b || b.status !== "success") failed.push(`add ${widgets[i]}`);
+    }
+  }
+  for (const r of rows) {
+    if (keep.has(r.rel_id)) continue;
+    const b = _sbBody(await makeRequest(config, "DELETE", "/api/v2/data_widgets_rel/delete", null, { rel_id: r.rel_id }));
+    if (!b || b.status !== "success") failed.push(`remove ${r.widget_id}`);
+  }
+
+  const refresh = await autoRefreshCache(config, "sidebars");
+  const after = await _sidebarPlacements(config, [id]);
+  const out = {
+    status: failed.length ? "partial" : "success",
+    sidebar: Object.assign({ sidebar_id: Number(id), name: sidebar.name, created: create }, master ? { copy_of_master: true, master_widgets: masterWidgets } : {}),
+    widgets: after.error ? null : _sidebarWidgetNames(after.bySidebar[id]),
+    cache_refresh: refresh.scheduled ? "scheduled" : refresh.ok ? "done" : `failed: ${refresh.message}. Call refreshSiteCache with scope sidebars.`,
+  };
+  if (failed.length) out.failed = failed;
+  if (after.error) out.message = "The widgets were written but could not be read back.";
+  if (!create && rows.length === 0) out.note = "This API listed no widgets in this sidebar before the call, so none were removed. Widgets placed in BD admin may not be listed by this API.";
+  if (before.length) out.undo = { name: sidebar.name, widgets: before };
+  return out;
+}
+
+// updateMembershipPlan: a widget field takes " ", its own side's custom constant, or a site widget name; signup_sidebar takes ""
+// (sent to BD as a clear, which ignores an empty value) or a sidebar the site lists; signup_promotion_widget takes 1 to 6. Returns an error message, or "".
 async function _checkPlanDashboardArgs(domain, apiKey, args) {
+  if (args.signup_promotion_widget !== undefined && args.signup_promotion_widget !== null && !/^[1-6]$/.test(String(args.signup_promotion_widget).trim())) {
+    return `Not changed: signup_promotion_widget takes 1 (Left Slim), 2 (Right Slim), 3 (Left Wide), 4 (Right Wide), 5 (Do Not Display) or 6 (Use Default Setting).`;
+  }
+  if (args.signup_sidebar !== undefined && args.signup_sidebar !== null) {
+    const sb = String(args.signup_sidebar).trim();
+    if (sb === "") {
+      delete args.signup_sidebar;
+      const cl = Array.isArray(args._clear_fields) ? args._clear_fields : [];
+      if (cl.indexOf("signup_sidebar") < 0) cl.push("signup_sidebar");
+      args._clear_fields = cl;
+    } else {
+      const found = await _sidebarExists(domain, apiKey, sb);
+      if (found === null) return `Not changed: could not check that "${sb}" is one of the site's sidebars (BD did not answer). Send the same call again.`;
+      if (!found) return `Not changed: "${sb}" is not a sidebar of this site. signup_sidebar takes "" (No Sidebar) or the exact name of a sidebar from listSidebars (the site's own and the master defaults).`;
+      args.signup_sidebar = sb;
+    }
+  }
   for (const side of ["header", "footer"]) {
     const field = `user_dashboard_${side}_widget`;
     if (args[field] === undefined || args[field] === null) continue;
@@ -8675,6 +8944,42 @@ const SQLI_PATTERNS = [
   /--\s/,                       // -- followed by space (SQL line comment)
   /\/\*[\s\S]*?\*\//,           // /* ... */ block comment
 ];
+// BD reads a comma in an eq value as a list and refuses it, so a title with a comma could not be matched exactly. The
+// filter is sent as contains on the value's longest comma-free part; commaEqFilter then keeps the rows equal to the whole value.
+function commaEqRewrite(q) {
+  const sfx = Array.isArray(q["property[]"]) ? "[]" : "";
+  const P = "property" + sfx, V = "property_value" + sfx, O = "property_operator" + sfx;
+  const arr = Array.isArray(q[P]);
+  const props = arr ? q[P] : q[P] !== undefined ? [q[P]] : [];
+  const vals = arr ? (Array.isArray(q[V]) ? q[V] : []) : [q[V]];
+  const ops = arr ? (Array.isArray(q[O]) ? q[O] : []) : [q[O]];
+  const exact = [];
+  props.forEach((p, i) => {
+    const v = vals[i];
+    const op = String(ops[i] === undefined || ops[i] === null ? "=" : ops[i]).toLowerCase();
+    if (typeof v !== "string" || v.indexOf(",") < 0 || (op !== "=" && op !== "eq")) return;
+    const part = v.split(",").map((s) => s.trim()).sort((a, b) => b.length - a.length)[0];
+    if (!part || part.length < 3) return;
+    exact.push({ field: String(p), value: v });
+    if (arr) {
+      q[V][i] = part;
+      if (!Array.isArray(q[O])) q[O] = props.map(() => "=");
+      q[O][i] = "contains";
+    } else {
+      q[V] = part;
+      q[O] = "contains";
+    }
+  });
+  return exact.length ? exact : null;
+}
+function commaEqFilter(result, exact) {
+  const b = result && result.body;
+  if (!b || typeof b !== "object" || b.status !== "success" || !Array.isArray(b.message)) return;
+  b.message = b.message.filter((r) => r && exact.every((x) => String(r[x.field] === undefined || r[x.field] === null ? "" : r[x.field]) === x.value));
+  b.total = b.message.length;
+  b.exact_match = `${exact.map((x) => x.field).join(", ")} matched exactly; BD reads a comma as a list, so this page was searched by part of the value and filtered here.`;
+}
+
 function validateFilterValuesInArgs(args) {
   if (!args || typeof args !== "object") return null;
   const check = (label, val) => {
@@ -10591,6 +10896,14 @@ async function main() {
       };
     }
 
+    if (name === "setSidebarWidgets") {
+      const set = await setSidebarWidgets(config, args || {});
+      return {
+        content: [{ type: "text", text: JSON.stringify(set, null, 2) }],
+        isError: set.status === "error",
+      };
+    }
+
     // Synthetic tool: getDesignSettings — read-only, one block of design settings at a time.
     if (name === "getDesignSettings") {
       const settings = await getDesignSettings(config, args || {});
@@ -11905,7 +12218,9 @@ async function main() {
         queryParams["property_operator[]"] = metaFilterPairs.map(() => "=");
       }
 
+      const commaEq = toolDef.method === "GET" && /^list/.test(name) ? commaEqRewrite(queryParams) : null;
       let result = await makeRequest(config, toolDef.method, urlPath, queryParams, bodyParams, clearFields);
+      if (commaEq) commaEqFilter(result, commaEq);
       const alt = MERGED_LIST_TOOLS.has(name) ? likeAsContains(queryParams) : null;
       let refused = !!alt && JSON.stringify(result.body || "").indexOf("requires a SQL wildcard") > -1;
       if (alt && !refused && [].concat(queryParams.property_value).some((v) => String(v).indexOf("_") > -1)) {
@@ -11992,6 +12307,20 @@ async function main() {
         }
       }
 
+      // Each sidebar's widgets: the site's own by sidebar_id, a master default by its default_sidebar_id.
+      if ((name === "getSidebar" || name === "listSidebars") && result.body && result.body.status === "success" && Array.isArray(result.body.message)) {
+        const own = result.body.message.filter((r) => r && r.sidebar_id !== null && r.sidebar_id !== undefined && r.sidebar_id !== "" && r.is_default !== true);
+        if (own.length && own.length <= 50) {
+          const read = await _sidebarPlacements(config, own.map((r) => String(r.sidebar_id)));
+          if (!read.error && read.complete) for (const r of own) r.widgets = _sidebarWidgetNames(read.bySidebar[String(r.sidebar_id)] || []);
+        }
+        const mast = result.body.message.filter((r) => r && r.is_default === true && Number(r.default_sidebar_id) > 0);
+        if (mast.length && mast.length <= 50) {
+          const mw = await _masterSidebarWidgets(config, mast.map((r) => String(r.default_sidebar_id)));
+          if (!mw.error) for (const r of mast) r.widgets = mw.byMaster[String(r.default_sidebar_id)] || [];
+        }
+      }
+
       // BD sends this parameter error for a member with no billing account, even when user_id was passed.
       if ((name === "getUserTransactions" || name === "getUserSubscriptions") && result.body && typeof result.body === "object") {
         const m = result.body.message;
@@ -12023,7 +12352,7 @@ async function main() {
         else if (isPostReadTool) result.body = applyPostLean(result.body, includeFlags, fieldsOnly);
         else if (isCategoryReadTool) result.body = applyCategoryLean(result.body, includeFlags);
         else if (isPostTypeReadTool) result.body = applyPostTypeLean(result.body, includeFlags);
-        else if (isWebPageReadTool) result.body = applyWebPageLean(result.body, includeFlags);
+        else if (isWebPageReadTool) result.body = applyWebPageLean(result.body, includeFlags, name === "getWebPage");
         else if (isWidgetReadTool) result.body = applyWidgetLean(result.body, includeFlags);
         else if (isFormInquiryReadTool) result.body = applyFormInquiryLean(result.body, includeFlags);
         else if (isPlanReadTool) result.body = applyPlanLean(result.body, includeFlags);

@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.746] - 2026-12-04
+
+### Added
+
+- `updateMembershipPlan` sets a plan's checkout sidebar and its name: `signup_sidebar` (`""` for No Sidebar, sent to BD as a clear because BD ignores an empty value, or a sidebar name `listSidebars` returns; any other name is refused) and `signup_promotion_widget` (1 to 6). `subscription_name` is now in the tool's schema.
+- `setSidebarWidgets` sets a sidebar's widgets in order, the site's own widgets and master defaults, and creates a sidebar with `create: true`. A master default sidebar is never changed: its exact name with `create: true` makes the site's copy with the same name (the master's columns, the widgets sent), as BD admin's Customize does; a list equal to the master's is refused. It refreshes the sidebar cache and returns an `undo`. `listSidebars` returns `widgets` on every sidebar, masters by `default_sidebar_id` (needs bd-core-files PR 7100); `getSidebar` on the site's own.
+
+### Changed
+
+- `getWebPage` returns `meta_desc` and `meta_keywords` without `include_extras`. A question about one page's meta description took two reads of that page on production.
+
+### Fixed
+
+Each fix below removes a refused call and its retry that production chats repeated (10 days, about 6,000 replies).
+
+- `updateWebPage`, `updateWidget`, `updatePostType`, `updateDesignSettings` `replace`: a `find` that is not in the field is refused with the field's closest text, exact, so the next call needs no read of the field. About 330 refusals over 10 days, nearly all followed by a read and a retry.
+- `updatePageCss`: a rule's declarations sent as `declarations` or `styles` (a string or a `{property: value}` object), or `remove: true`, are taken as its `css`. They were refused (57 times, 53 retried).
+- `updateDesignSettings`: `user_named` and `dry_run` sent inside `settings` are read as the call flags. A section background with no colour, in a call that also sends `home_rows`, is refused with the `home_rows` entry to send; the `section_N_*` setting it named before is left out of such a call, and the same refusal came back three times.
+- `listSingleImagePosts` `fields_only` accepts the post columns `include_extras` returns (`lat`, `lon`, `post_live_date` and the rest); they were refused as unknown.
+- A `list*` filter with operator `eq` and a value that contains a comma (a post title, for example) returns the rows equal to the whole value. BD reads such a comma as a list and refused the call (29 times).
+
 ## [6.59.745] - 2026-12-04
 
 ### Fixed

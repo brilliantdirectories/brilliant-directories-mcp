@@ -7267,7 +7267,7 @@
     "/api/v2/subscription_types/update": {
       "put": {
         "operationId": "updateMembershipPlan",
-        "summary": "Set a membership plan's member dashboard header and footer",
+        "summary": "Set a membership plan's name, member dashboard header and footer, and checkout sidebar",
         "tags": [
           "Membership Plans"
         ],
@@ -7300,6 +7300,26 @@
                   "membership_dashboard_footer_content": {
                     "type": "string",
                     "description": "HTML of the admin option Use Text Editor for the dashboard footer. It prints only while `user_dashboard_footer_widget` is `dashboard_footer_custom`; to show it, send both fields in the same call. BD renders shortcodes in this HTML: `[widget=Widget Name]`, `[form=form_name]`, `[menu=menu_name]`, so one footer can hold HTML, widgets, a form and a menu together. To print one widget alone, set `user_dashboard_footer_widget` to that widget's `widget_name` instead."
+                  },
+                  "subscription_name": {
+                    "type": "string",
+                    "description": "The plan's name. The title of the plan's checkout page starts with it."
+                  },
+                  "signup_sidebar": {
+                    "type": "string",
+                    "description": "The sidebar printed beside the signup form on this plan's checkout page. `\"\"` = no sidebar, or the exact `name` of a sidebar `listSidebars` returns. Any other name is refused, and nothing is written. Its position is `signup_promotion_widget`. A site sidebar's widgets are set with `setSidebarWidgets`."
+                  },
+                  "signup_promotion_widget": {
+                    "type": "string",
+                    "enum": [
+                      "1",
+                      "2",
+                      "3",
+                      "4",
+                      "5",
+                      "6"
+                    ],
+                    "description": "Admin field Sign Up Page Sidebar Position: where `signup_sidebar` prints on this plan's checkout page. `1` Left Slim, `2` Right Slim, `3` Left Wide, `4` Right Wide, `5` Do Not Display, `6` Use Default Setting: the design setting `custom_checkout_sidebar_position`, whose `6` is Do Not Display. Empty also uses the design setting. Nothing prints while `signup_sidebar` is empty."
                   }
                 }
               }
@@ -7318,7 +7338,7 @@
             }
           }
         },
-        "description": "Set what prints above (header) and below (footer) the dashboard modules on a membership plan's member dashboard, /account/home. Writes live data. This tool changes only these four plan fields; every other plan setting is changed in BD admin → Membership Plans.\n\n**Use when:** the owner asks for content at the top or bottom of the member dashboard (/account/home) for one plan. The logged-in member's plan id is in the page's body class `session-plan-level-<subscription_id>`.\n\n**Required:** `subscription_id`.\n\n**Values:** the header and the footer are set separately, and each prints one source: `user_dashboard_header_widget` is `\" \"` (off), `dashboard_header_custom` (prints `membership_dashboard_header_content`) or a site widget name; `user_dashboard_footer_widget` is `\" \"` (off), `dashboard_footer_custom` (prints `membership_dashboard_footer_content`) or a site widget name. The HTML fields render `[widget=]`, `[form=]` and `[menu=]` shortcodes. A widget name that is not one of the site's own widgets is refused, and nothing is written.\n\n**Read current values:** `getMembershipPlan subscription_id=<id> include_plan_config=1`.\n\n**Returns:** `{ status: \"success\", message: {...updatedRecord} }`."
+        "description": "Set a membership plan's name, what prints above (header) and below (footer) the dashboard modules on its member dashboard (/account/home), and the sidebar on its checkout page (/checkout/<subscription_id>). Writes live data. This tool changes only these plan fields; every other plan setting is changed in BD admin → Membership Plans.\n\n**Use when:** the owner renames a plan, asks for content at the top or bottom of the member dashboard (/account/home) for one plan, or asks for a sidebar on a plan's checkout page. A checkout sidebar is `signup_sidebar` plus `signup_promotion_widget` of the plan that checkout page signs up for. The logged-in member's plan id is in the page's body class `session-plan-level-<subscription_id>`.\n\n**Required:** `subscription_id`.\n\n**Values:** the header and the footer are set separately, and each prints one source: `user_dashboard_header_widget` is `\" \"` (off), `dashboard_header_custom` (prints `membership_dashboard_header_content`) or a site widget name; `user_dashboard_footer_widget` is `\" \"` (off), `dashboard_footer_custom` (prints `membership_dashboard_footer_content`) or a site widget name. The HTML fields render `[widget=]`, `[form=]` and `[menu=]` shortcodes. A widget name that is not one of the site's own widgets is refused, and nothing is written.\n\n**Read current values:** `getMembershipPlan subscription_id=<id> include_plan_config=1`.\n\n**Returns:** `{ status: \"success\", message: {...updatedRecord} }`."
       }
     },
     "/api/v2/menus/get": {
@@ -9681,8 +9701,8 @@
     "/api/v2/sidebars/get": {
       "get": {
         "operationId": "listSidebars",
-        "summary": "List custom sidebars",
-        "description": "Paginated enumeration of CUSTOM sidebars defined on this site. Read-only in this MCP (create/update/delete deliberately omitted - sidebars are layout infrastructure; changes belong in the BD admin UI).\n\n**Use when:** an agent needs to set `form_name` on a WebPage (the sidebar assignment) and wants to verify a custom sidebar name exists on this site before using it.\n\n**Important - this endpoint returns ONLY custom sidebars.** It does NOT return the Master Default Sidebars that are seeded in BD's master database and always valid on every site. Those are hardcoded in BD core and are NOT rows in the `sidebars` table. See **Rule: Sidebars** for the canonical Master Default list (use those names verbatim in `form_name`) and the agent workflow for matching a user-named sidebar against masters first, then customs from this endpoint, then asking the user if neither matches.\n\n**Returns:** rows with `sidebar_id`, `name` (display name - this is the VALUE to pass to `form_name`), `desc`, `active` (`1`/`0`), `separator`, `css`, `script`, `short_code`, `type`, `div_id`, `div_class`, `revision_timestamp`.\n\n**Pagination + filter/sort:** standard.\n\n Site records and platform master defaults: **Rule: Default-merge models** says how to read one or both and how to sort.",
+        "summary": "List sidebars",
+        "description": "Lists the site's own sidebars and the master default sidebars.\n\n**Use when:** checking a sidebar name before setting it on a WebPage (`form_name`), a post type (`category_sidebar`) or a plan (`signup_sidebar`), or reading which widgets a sidebar shows.\n\n**Master default sidebars** come back with `is_default: true` and `sidebar_id: null`; **Rule: Sidebars** lists them. A master is never changed. A site sidebar with the same name as a master replaces it on this site: `setSidebarWidgets` with `create: true` makes that copy.\n\n**Widgets:** each sidebar, master defaults included, carries `widgets`, its widget names top to bottom. Set them with `setSidebarWidgets`. A plan's checkout sidebar is the plan's `signup_sidebar` (`updateMembershipPlan`).\n\n**Returns:** rows with `sidebar_id`, `name` (the value to pass to `form_name`), `desc`, `active` (`1`/`0`), `separator`, `css`, `script`, `short_code`, `type`, `div_id`, `div_class`, `revision_timestamp`, `is_default`, `widgets`.\n\n**Pagination + filter/sort:** standard.\n\n Site records and platform master defaults: **Rule: Default-merge models** says how to read one or both and how to sort.",
         "tags": [
           "Sidebars"
         ],
@@ -9726,8 +9746,8 @@
     "/api/v2/sidebars/get/{sidebar_id}": {
       "get": {
         "operationId": "getSidebar",
-        "summary": "Get a single custom sidebar",
-        "description": "Fetch a single custom sidebar by `sidebar_id`. Read-only.\n\n**Required:** `sidebar_id` (path).\n\n**Only returns custom sidebars.** Master defaults are not rows in this table — see **Rule: Sidebars** for the canonical Master Default list; use those names directly in `form_name` without looking them up.\n\n**Returns:** `{ status: \"success\", message: [{...record}] }`.\n\n",
+        "summary": "Get a single site sidebar",
+        "description": "Fetch one of the site's own sidebars by `sidebar_id`, with `widgets`: its widget names, top to bottom.\n\n**Required:** `sidebar_id` (path).\n\nMaster default sidebars are not rows here; `listSidebars` returns them with their `widgets`. A site sidebar's widgets are set with `setSidebarWidgets`.\n\n**Returns:** `{ status: \"success\", message: [{...record, widgets}] }`.\n\n",
         "tags": [
           "Sidebars"
         ],
@@ -9748,6 +9768,59 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SuccessResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/_synthetic/sidebar_widgets": {
+      "post": {
+        "operationId": "setSidebarWidgets",
+        "summary": "Set the widgets of a site sidebar, in order; can create the sidebar",
+        "description": "Makes a site sidebar show exactly these widgets, top to bottom. Widgets not in the list are taken out of the sidebar; the widgets themselves are not changed. Writes live data.\n\n**Required:** `name`, `widgets`.\n\n**Use when:** the user wants a sidebar's widgets added, removed or reordered, or a new sidebar with widgets. For a master default sidebar, send its exact name with `create: true` and the full list it should show, starting from its `widgets` in `listSidebars`: the master is never changed; the site's copy with the same name is created with these widgets and replaces the master on this site. Later calls with that name change the copy. Then show it on a page with `updateWebPage` `form_name`, on a post type with `updatePostType` `category_sidebar`, or on a plan's checkout page with `updateMembershipPlan` `signup_sidebar`.\n\n**Refused, nothing written:** a master default sidebar name without `create: true`; a list equal to that master's own `widgets`; a name that is not a sidebar of this site without `create: true`; a widget name `listWidgets` does not return.\n\n**Returns:** `{ status, sidebar: { sidebar_id, name, created, copy_of_master?, master_widgets? }, widgets, cache_refresh, undo? }`. `widgets` is read back after the write. `undo` is this tool's input that puts the previous widgets back. `note` says when this API listed no widgets in an existing sidebar: then none were removed. `status: \"partial\"` lists the `failed` steps.",
+        "tags": [
+          "Sidebars"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "The sidebar's exact name, as listSidebars returns it."
+                  },
+                  "widgets": {
+                    "type": "array",
+                    "description": "1 to 20 widget names (widget_name), top to bottom: the site's own widgets or master defaults listWidgets returns.",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "create": {
+                    "type": "boolean",
+                    "description": "true creates the site sidebar with this name when the site has none: a new sidebar (letters, digits, spaces and - @ & _ only) or the site's copy of the master default of that name."
+                  }
+                },
+                "required": [
+                  "name",
+                  "widgets"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sidebar widgets set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
                 }
               }
             }
@@ -10591,7 +10664,7 @@
             }
           }
         },
-        "description": "Fetch a single web page by `seo_id`. Read-only.\n\n**Use when:** fetching one page's metadata (+ optionally its body/CSS/JS) before editing. Common for \"let me read the current About page before editing it\" workflows.\n\n**Required:** `seo_id` (path).\n\n**Lean-by-default keep-list:** same shape as `listWebPages` — returns only the core identity + linkage fields: `seo_id`, `seo_type`, `filename`, `title`, `h1`, `h2`, `nickname`, `linked_post_category`, `linked_post_type`, `date_updated`, `revision_timestamp`. Restore via flags:\n\n- `include_content=1` - return `content` (body HTML).\n- `include_code=1` - return `content_css`, `content_head`, `content_footer_html`.\n- `include_extras=1` - return everything else (all `hero_*` fields, `meta_desc`, `meta_keywords`, `seo_text`, `facebook_*`, `content_layout`, `content_sidebar`, `menu_layout`, all `hide_*` toggles, `master_id`, `content_active`, `database`, `section`, `custom_html_placement`, etc.).\n\nBefore `updateWebPage` edits to body, CSS, head, or footer HTML/JS, pass the matching flag so you have the current value to modify. Hero edits require `include_extras=1` to read the existing `hero_*` values first.\n\n**See also:** `listWebPages` (enumerate), `updateWebPage` (modify). No `seo_id` yet (user named the page by title/filename/nickname)? Resolve it via `listWebPages` first — see **Rule: List-first**.\n\n**Returns:** `{ status: \"success\", message: [{...record}] }` - the `message` array contains 1 lean-shaped record when found."
+        "description": "Fetch a single web page by `seo_id`. Read-only.\n\n**Use when:** fetching one page's metadata (+ optionally its body/CSS/JS) before editing. Common for \"let me read the current About page before editing it\" workflows.\n\n**Required:** `seo_id` (path).\n\n**Lean-by-default keep-list:** the `listWebPages` shape plus the page's meta tags — `seo_id`, `seo_type`, `filename`, `title`, `meta_desc`, `meta_keywords`, `h1`, `h2`, `nickname`, `linked_post_category`, `linked_post_type`, `date_updated`, `revision_timestamp`. Restore via flags:\n\n- `include_content=1` - return `content` (body HTML).\n- `include_code=1` - return `content_css`, `content_head`, `content_footer_html`.\n- `include_extras=1` - return everything else (all `hero_*` fields, `seo_text`, `facebook_*`, `content_layout`, `content_sidebar`, `menu_layout`, all `hide_*` toggles, `master_id`, `content_active`, `database`, `section`, `custom_html_placement`, etc.).\n\nBefore `updateWebPage` edits to body, CSS, head, or footer HTML/JS, pass the matching flag so you have the current value to modify. Hero edits require `include_extras=1` to read the existing `hero_*` values first.\n\n**See also:** `listWebPages` (enumerate), `updateWebPage` (modify). No `seo_id` yet (user named the page by title/filename/nickname)? Resolve it via `listWebPages` first — see **Rule: List-first**.\n\n**Returns:** `{ status: \"success\", message: [{...record}] }` - the `message` array contains 1 lean-shaped record when found."
       }
     },
     "/api/v2/list_seo/create": {
