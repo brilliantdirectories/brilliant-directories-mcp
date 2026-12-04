@@ -207,7 +207,7 @@ BD system-seeds these on post-type creation; changing any of them breaks renderi
 
 Groups 3 and 4 save independently (no group rule). Neither applies to Member Listings.
 
-**Workflow for any code edit:** GET -> `updatePostType` with the changed field(s), or `replace` entries. (Cache flush is automatic post-write.)
+**Workflow for any code edit:** GET -> `updatePostType`: `replace` entries when less than half of a field changes, the whole field when half or more of it changes. (Cache flush is automatic post-write.)
 
 **Code-field trust level:** widget-equivalent - arbitrary HTML, CSS, JS, iframes, and PHP are all accepted and evaluated server-side at render. BD text-label tokens (`%%%text_label%%%`) and PHP variables (`<?php echo $user_data['full_name']; ?>`) work in templates. Input sanitization rules (XSS/SQLi patterns) do NOT apply to these fields - anyone with API permission to edit post-type code already has full site code control.
 
@@ -1185,7 +1185,7 @@ The homepage's visible content is built from **Design Settings**, NOT edited wit
 - Owner quotes homepage text or names a section: `getDesignSettings` `find`; edit where the hit says. A colour or style to change or remove across the homepage: `find` its value (`rgb(240, 173, 78)`, `border-radius`, `box-shadow`); each hit is a place that still holds it. Section named by position (first, last, above or below another): `getDesignSettings` without arguments returns the current row order; the target is the row at that position.
 - Section of members, posts, events or other site records: a streaming section, never a custom widget with its own query: `getDesignSettings` `home.rows` lists them; place it with `home_rows`; redesign it per the last line.
 - New section: first `createWidget` (markup per **Rule: Widget code fields** and **Rule: Brand kit**, CSS in `widget_style`; its markup is one `<section class="x" id="x">` whose first child is `<div class="container">`, the layout inside that); then one `updateDesignSettings` sets a free `homepage_content_N` (`custom_content.free`) to `[widget=<name>]` (never HTML) and places `content.N` with `home_rows`. Only when 2..10 are full: `content` (Custom Content 1) as one `[widget=<name>]`. Existing HTML (`content`, legacy blocks): edit in place, never convert unasked.
-- Redesign or new layout of a section or the hero: customise its `widget` (`updateWidget` `widget_name`, `customize:true`, with whole code fields or `replace`). In any widget: a redesign rewrites its HTML with your own classes and leaves the PHP as is; a small change edits only that part; a data or logic change (show a field, add a condition) edits the PHP. Keep the ids, names, `data-` attributes and classes its scripts read. Its CSS goes in its `widget_style`, never in page CSS. Never edit or copy `Bootstrap Theme - Custom Appearance Settings`.
+- Redesign or new layout of a section or the hero: customise its `widget` (`updateWidget` `widget_name`, `customize:true`; `replace` entries when less than half of a field changes, the whole field otherwise). In any widget: a redesign rewrites its HTML with your own classes and leaves the PHP as is; a small change edits only that part; a data or logic change (show a field, add a condition) edits the PHP. Keep the ids, names, `data-` attributes and classes its scripts read. Its CSS goes in its `widget_style`, never in page CSS. Never edit or copy `Bootstrap Theme - Custom Appearance Settings`.
 
 ### Rule: Sidebars
 

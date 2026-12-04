@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.733] - 2026-12-04
+
+### Changed
+
+- The `replace` parameter of `updatePostType`, `updateWidget`, `updateWebPage` and `updateDesignSettings` states when to use it: when less than half of a field changes, send `replace` entries with each find copied exactly from the field as read, because a whole field sent back is written out in full. **Rule: Post-type code fields** and the widget redesign line say the same. A dev3 events grid redesign had resent a 10,025-character loop twice to change about 30 characters.
+
 ## [6.59.732] - 2026-12-04
 
 ### Changed

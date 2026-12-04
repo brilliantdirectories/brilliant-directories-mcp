@@ -5283,7 +5283,7 @@
                   },
                   "replace": {
                     "type": "array",
-                    "description": "Change part of a code field: [{field, find, with}]. If find occurs more than once, add nth (1 = first) or all:true. All or nothing; returns an undo.",
+                    "description": "Change part of a code field: [{field, find, with}]. When less than half of a field changes, send replace entries, each find copied exactly from the field as read: a whole field sent back is written out in full, every unchanged line included. If find occurs more than once, add nth (1 = first) or all:true. All or nothing; returns an undo.",
                     "items": {
                       "type": "object",
                       "properties": {
@@ -5830,7 +5830,7 @@
                   },
                   "replace": {
                     "type": "array",
-                    "description": "Change part of a code field: [{field, find, with}]. If find occurs more than once, add nth (1 = first) or all:true. All or nothing; returns an undo.",
+                    "description": "Change part of a code field: [{field, find, with}]. When less than half of a field changes, send replace entries, each find copied exactly from the field as read: a whole field sent back is written out in full, every unchanged line included. If find occurs more than once, add nth (1 = first) or all:true. All or nothing; returns an undo.",
                     "items": {
                       "type": "object",
                       "properties": {
@@ -10008,7 +10008,7 @@
                   },
                   "replace": {
                     "type": "array",
-                    "description": "Change part of website_css, website_head or website_footer: [{field, find, with}]. If find occurs more than once, add nth (1 = first) or all:true. All or nothing; returns an undo.",
+                    "description": "Change part of website_css, website_head or website_footer: [{field, find, with}]. When less than half of a field changes, send replace entries, each find copied exactly from the field as read: a whole field sent back is written out in full, every unchanged line included. If find occurs more than once, add nth (1 = first) or all:true. All or nothing; returns an undo.",
                     "items": {
                       "type": "object",
                       "properties": {
@@ -11411,7 +11411,7 @@
                   },
                   "replace": {
                     "type": "array",
-                    "description": "Change part of content, content_css, content_head or content_footer_html: [{field, find, with}]. If find occurs more than once, add nth (1 = first) or all:true. All or nothing; returns an undo. No need to read or resend the field.",
+                    "description": "Change part of content, content_css, content_head or content_footer_html: [{field, find, with}]. When less than half of a field changes, send replace entries, each find copied exactly from the field as read: a whole field sent back is written out in full, every unchanged line included. If find occurs more than once, add nth (1 = first) or all:true. All or nothing; returns an undo. No need to read or resend the field.",
                     "items": {
                       "type": "object",
                       "properties": {
