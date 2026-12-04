@@ -6271,6 +6271,7 @@ function applyReservedDataTypeFilter(body, args, toolName) {
   if (!body || body.status !== "success" || !Array.isArray(body.message)) return body;
   const reservedAllowed = extractReservedOptIn(args);
   const before = body.message.length;
+  const hidden = body.message.map((row) => Number(row && row.data_type)).filter((dt) => RESERVED_DATA_TYPE_IDS.has(dt) && !reservedAllowed.has(dt));
   body.message = body.message.filter((row) => {
     const dt = Number(row && row.data_type);
     if (!RESERVED_DATA_TYPE_IDS.has(dt)) return true;
@@ -6288,6 +6289,7 @@ function applyReservedDataTypeFilter(body, args, toolName) {
     const t = Number(body.total);
     if (Number.isFinite(t)) body.total = String(Math.max(0, t - removed));
   }
+  if (toolName === "getPostType" && !body.message.length && [10, 13, 21].includes(hidden[0])) body.note = `Post type ${args && args.data_id} has data_type ${hidden[0]}, which getPostType does not return. Read it with listPostTypes property=data_type property_value=${hidden[0]}, adding include_code=1 for its code.`;
   return body;
 }
 

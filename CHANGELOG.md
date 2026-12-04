@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.732] - 2026-12-04
+
+### Changed
+
+- `getPostType` on a Member Listings, Member Ratings or Member Categories record (data_type 10, 13, 21) still returns `message: []`, now with a `note` naming the record's data_type and the read that returns it: `listPostTypes property=data_type property_value=<data_type>`, with `include_code=1` for its code.
+
 ## [6.59.731] - 2026-12-04
 
 ### Changed
