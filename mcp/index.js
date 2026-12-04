@@ -4996,7 +4996,7 @@ async function udsWidgetCss(config, changed) {
         const keys = e.s.filter((x) => e.c || e === first || !first.s.includes(x)).map((x) => udsSelKey(x)).filter(Boolean);
         if (!keys.length) continue;
         const side = /^(padding|margin)-(top|right|bottom|left)$/.exec(e.p);
-        const prop = e.p === "background" ? "background(?:-color|-image)?" : e.p === "border" ? "(?:border|outline)(?!-[a-z-]*radius)(?:-[a-z-]+)?" : side ? side[1] + "(?:-" + side[2] + ")?" : e.p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const prop = e.p === "background" ? "background(?:-color|-image)?" : e.p === "border-radius" ? "border(?:-[a-z]+)*-radius" : e.p === "border" ? "(?:border|outline)(?!-[a-z-]*radius)(?:-[a-z-]+)?" : side ? side[1] + "(?:-" + side[2] + ")?" : e.p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         const re = new RegExp("(?:^|[;\\s])(" + prop + ")\\s*:\\s*([^;]*)", "i");
         for (const r of scan.rules) {
           const body = src.css.slice(r.bodyStart, r.bodyEnd);

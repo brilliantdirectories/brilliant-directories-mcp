@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.738] - 2026-12-04
+
+### Fixed
+
+- `updateDesignSettings`: a saved Button Corner Style or Box Corner Style now names the homepage rules that keep other corners ("MAY NOT SHOW ON THE HOMEPAGE"). The settings selector map filed `border-radius` under `border`, which the override scan leaves out, and missed rules a setting switches on with a PHP `if` around them, and values set through a variable inside such an `if`. The map is regenerated: 2118 → 2401 entries; the only removals are the 41 Button Corner Style entries moved from `border` to `border-radius`. Notes for other settings are unchanged.
+
 ## [6.59.737] - 2026-12-04
 
 ### Changed
