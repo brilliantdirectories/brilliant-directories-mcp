@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.741] - 2026-12-04
+
+### Fixed
+
+- `getDesignSettings` blocks `hero.secondary` and `home.rows`: the site widgets Extra Content Above and Extra Content Below print by themselves inside the homepage hero, under both hero columns, and are never homepage rows (a row prints them a second time). To show Extra Content Below under the hero primary column only, its own `widget_style` takes a max-width of `custom_216` twelfths, `margin-right: auto` and left alignment. A request to put that widget "directly under the search" added it as a homepage row, so it printed twice. `hero.primary` now points content beside the hero text to `hero.secondary` and says the widget Bootstrap Theme - Homepage is never edited or customized: a request for a testimonial carousel beside the hero edited a disabled copy of that widget, which BD does not print.
+
 ## [6.59.740] - 2026-12-04
 
 ### Fixed
