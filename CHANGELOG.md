@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.743] - 2026-12-04
+
+### Fixed
+
+- `getDesignSettings` block `hero.background`: a new hero background lighter or darker than the one it replaces sets `custom_26` (H1 color), `custom_38` (H2 color) and `custom_39` (search box text color) to a contrasting color in the same turn.
+
 ## [6.59.742] - 2026-12-04
 
 ### Fixed
