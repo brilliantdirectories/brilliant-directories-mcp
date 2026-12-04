@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.744] - 2026-12-04
+
+### Fixed
+
+- `getDesignSettings` block `hero.search_box`: the hero search widget is changed with the settings and the Home page CSS, never edited or customized (a site copy stops BD's updates to it). Hiding the search on phones only is one Home page CSS rule, given in the note.
+
 ## [6.59.743] - 2026-12-04
 
 ### Fixed
