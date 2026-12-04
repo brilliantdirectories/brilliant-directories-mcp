@@ -263,7 +263,7 @@ Read-back tools per class: inquiries via `listFormInquiries` / `getFormInquiry` 
 
 #### § Cloning a form (verbatim copy with a new slug)
 
-`copyForm {form_name: <source>, new_form_name: <new>, form_title?}` copies the form's settings and every field, each column as the source has it, and reads the copy back (`identical: true`). Use it when the user asks to "duplicate this form" or "copy form X", to create a Lead-saving form (from `bootstrap_get_match` per § Lead-match special case), or to change a BD master form (`copyForm {form_name}`: the site's copy under the same name). For a name already taken, `copyForm` refuses and says to ask the user which one gets a different name.
+`copyForm {form_name: <source>, new_form_name: <new>, form_title?}` copies the form's settings and every field, each column as the source has it, and reads the copy back (`identical: true`). Use it when the user asks to "duplicate this form" or "copy form X", to create a Lead-saving form (from `bootstrap_get_match` per § Lead-match special case), or to change a BD master form (`copyForm {form_name}`: the site's copy under the same name). For a name already taken, `copyForm` refuses and says to ask the user which one gets a different name. Fields to add go in the same call (`add_fields`, each with `after_field`: its place), and the result lists the copy's fields with their `field_id`s for `updateFormField`.
 
 #### § Form-level recipe (every public form)
 

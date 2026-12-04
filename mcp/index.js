@@ -8627,13 +8627,38 @@ function _formCopyBody(row, set) {
   return Object.assign(b, set);
 }
 
-// Columns of a copy that differ from its source; form_title is left out when the call set it.
-function _formCopyDiff(src, copy, titleSet) {
+// Columns of a copy that differ from what was written: the source's columns, and each added field's. seq lists the copy's
+// fields in order ({ src } or { add }); with added fields every field is renumbered, so field_order is not compared.
+function _formCopyDiff(src, copy, titleSet, seq) {
   const out = [];
   const same = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
+  const added = seq.some((s) => s.add);
   for (const k of Object.keys(src.form)) if (!FORM_COPY_SKIP.includes(k) && !(titleSet && k === "form_title") && !same(src.form[k], copy.form[k])) out.push(`form ${k}`);
-  if (src.fields.length !== copy.fields.length) out.push(`${src.fields.length} fields in the source, ${copy.fields.length} in the copy`);
-  src.fields.forEach((f, i) => { const c = copy.fields[i] || {}; for (const k of Object.keys(f)) if (!FORM_COPY_SKIP.includes(k) && !same(f[k], c[k])) out.push(`field ${i + 1} (${f.field_name || f.field_type}) ${k}`); });
+  if (seq.length !== copy.fields.length) out.push(`${seq.length} fields written, ${copy.fields.length} in the copy`);
+  seq.forEach((s, i) => {
+    const c = copy.fields[i] || {};
+    if (s.src) { for (const k of Object.keys(s.src)) if (!FORM_COPY_SKIP.includes(k) && !(added && k === "field_order") && !same(s.src[k], c[k])) out.push(`field ${i + 1} (${s.src.field_name || s.src.field_type}) ${k}`); }
+    else { for (const [k, v] of Object.entries(s.add)) if (String(v) !== String(c[k] ?? "")) out.push(`added field ${i + 1} (${s.add.field_name || s.add.field_type}) ${k}`); }
+  });
+  return out;
+}
+
+// add_fields of a copyForm call, checked as createFormField checks a field: [{ at, f }] or { error }.
+async function _formAddFields(config, list, count, src) {
+  if (list === undefined) return [];
+  if (!Array.isArray(list) || list.length > 50) return { error: "add_fields takes a list of up to 50 fields." };
+  const out = [];
+  for (const [i, raw] of list.entries()) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { error: `add_fields[${i}] is not a field.` };
+    const f = {};
+    for (const [k, v] of Object.entries(raw)) if (!["after_field", "form_name", "field_id", "field_order", "revision_timestamp"].includes(k) && v !== null && v !== undefined) f[k] = typeof v === "object" ? JSON.stringify(v) : String(v);
+    const at = Number(raw.after_field);
+    if (!Number.isInteger(at) || at < 0 || at > count) return { error: `add_fields[${i}].after_field takes 0 (first) to ${count}: the place in field_order of the field of "${src}" it follows.` };
+    if (!f.field_type) return { error: `add_fields[${i}].field_type is required.` };
+    const why = validateFieldType("createFormField", f) || validateHiddenFieldRequirements("createFormField", f) || validateBinaryFlags("createFormField", f) || await validateRequiredFieldType(config.domain, config.apiKey, "createFormField", f);
+    if (why) return { error: `add_fields[${i}]: ${why}` };
+    out.push({ at, f });
+  }
   return out;
 }
 
@@ -8652,6 +8677,8 @@ async function copyForm(config, args) {
   const source = site.form ? site : master;
   if (!source.form) return fail(`"${src}" is not a form listForms returns.`);
   if (dst === src && site.form) return fail(`"${src}" is already this site's own form (form_id ${site.form.form_id}). Change it with updateForm and the form field tools, or send new_form_name to make a second form from it.`);
+  const adds = await _formAddFields(config, args.add_fields, source.fields.length, src);
+  if (adds.error) return fail(adds.error);
   if (dst !== src) {
     const taken = await _formWithFields(config, dst, false);
     if (taken.error) return fail(taken.error + ". Send the same call again.");
@@ -8663,19 +8690,26 @@ async function copyForm(config, args) {
   const fr = await _formWrite(config, "POST", "/api/v2/form/create", _formCopyBody(source.form, Object.assign({ form_name: dst }, title ? { form_title: title } : {})));
   const rec = fr && fr.status === "success" ? (Array.isArray(fr.message) ? fr.message[0] : fr.message) : null;
   if (!rec || !rec.form_id) return fail(`The form was not created (${(fr && typeof fr.message === "string" && fr.message) || "no answer"}).`);
+  const seq = [];
+  for (let n = 0; n <= source.fields.length; n++) {
+    if (n > 0) seq.push({ src: source.fields[n - 1] });
+    for (const a of adds) if (a.at === n) seq.push({ add: a.f });
+  }
   const failed = [];
-  for (const f of source.fields) {
-    const b = await _formWrite(config, "POST", "/api/v2/form_fields/create", _formCopyBody(f, { form_name: dst }));
-    if (!b || b.status !== "success") failed.push(`field ${f.field_name || f.field_type} (order ${f.field_order})`);
+  for (const [i, s] of seq.entries()) {
+    const order = adds.length ? { field_order: String(i + 1) } : {};
+    const b = await _formWrite(config, "POST", "/api/v2/form_fields/create", s.src ? _formCopyBody(s.src, Object.assign({ form_name: dst }, order)) : Object.assign({}, s.add, { form_name: dst }, order));
+    if (s.add) s.add.field_order = String(i + 1);
+    if (!b || b.status !== "success") failed.push(`${s.src ? "field" : "added field"} ${(s.src || s.add).field_name || (s.src || s.add).field_type} (place ${i + 1})`);
   }
   const copy = await _formWithFields(config, dst, false);
   const out = {
     status: failed.length ? "partial" : "success",
     form: { form_id: Number(rec.form_id), form_name: dst, form_title: title || source.form.form_title, copied_from: src, source: site.form ? "site form" : "BD master form" },
-    fields: copy.fields ? copy.fields.length : null,
+    fields: copy.fields ? copy.fields.map((f) => ({ field_id: Number(f.field_id), field_order: Number(f.field_order), field_type: f.field_type, field_name: f.field_name, field_text: String(f.field_text ?? "").slice(0, 80) })) : null,
   };
   if (copy.error || !copy.form) out.message = "The copy was written but could not be read back.";
-  else { const d = _formCopyDiff(source, copy, !!title); out.identical = d.length === 0; if (d.length) out.differences = d; }
+  else { const d = _formCopyDiff(source, copy, !!title, seq); out.identical = d.length === 0; if (d.length) out.differences = d; }
   if (failed.length) out.failed = failed;
   if (dst === src) out.note = `This site now uses its own "${dst}" in place of BD's master form.`;
   return out;

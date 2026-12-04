@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.749] - 2026-12-04
+
+### Added
+- `copyForm` `add_fields`: fields the copy gets besides the source's, each placed by `after_field` and checked as `createFormField` checks a field; the copy's fields are then numbered 1, 2, 3… in their new order. A copy with new fields is one call.
+
+### Changed
+- `copyForm` returns the copy's fields (`field_id`, `field_order`, `field_type`, `field_name`, `field_text` cut to 80 characters) in place of their count, so a copied field is changed with `updateFormField` without reading the copy first. `identical` also covers each added field.
+
 ## [6.59.748] - 2026-12-04
 
 ### Added

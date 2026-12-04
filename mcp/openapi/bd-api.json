@@ -12489,7 +12489,7 @@
       "post": {
         "operationId": "copyForm",
         "summary": "Copy a form, every field and setting, under the same or a new name",
-        "description": "Makes the site's own copy of a form: the form's settings and every field, each column as the source has it. Writes live data.\n\n**Required:** `form_name`.\n\n**Use when:** a BD master form (listForms `form_id: null`) is to be changed: `copyForm {form_name}` makes the site's copy under the same name, which replaces the master on this site. To change the form of one membership plan only: `copyForm {form_name, new_form_name}`, then `updateMembershipPlan {subscription_id, signup_form: new_form_name}`. Then change the copy with `updateForm` and the form field tools.\n\n**Refused, nothing written:** a form listForms does not return; the same name when the site already has its own form of that name; a `new_form_name` that is already a form of this site or a BD master form. For a name taken by a site form, ask the user which one gets a different name: this copy (another `new_form_name`) or the existing form (`renameForm`, then `copyForm` again).\n\n**Returns:** `{ status, form: { form_id, form_name, form_title, copied_from, source }, fields, identical, differences? }`. `identical: true`: the copy was read back, and every column of the form and of each field equals the source.",
+        "description": "Makes the site's own copy of a form: the form's settings and every field, each column as the source has it. Writes live data.\n\n**Required:** `form_name`.\n\n**Use when:** a BD master form (listForms `form_id: null`) is to be changed: `copyForm {form_name}` makes the site's copy under the same name, which replaces the master on this site. To change the form of one membership plan only: `copyForm {form_name, new_form_name}`, then `updateMembershipPlan {subscription_id, signup_form: new_form_name}`. New fields go in the same call with `add_fields`, each at its place. Then change the copy's other fields with `updateFormField`, using the `field_id`s this call returns.\n\n**Refused, nothing written:** a form listForms does not return; the same name when the site already has its own form of that name; a `new_form_name` that is already a form of this site or a BD master form. For a name taken by a site form, ask the user which one gets a different name: this copy (another `new_form_name`) or the existing form (`renameForm`, then `copyForm` again).\n\n**Returns:** `{ status, form: { form_id, form_name, form_title, copied_from, source }, fields: [{ field_id, field_order, field_type, field_name, field_text }], identical, differences? }`. `field_text` is cut to 80 characters. `identical: true`: the copy was read back, and every column of the form and of each field equals the source, and each added field holds what was sent.",
         "tags": [
           "Forms"
         ],
@@ -12511,6 +12511,147 @@
                   "form_title": {
                     "type": "string",
                     "description": "The copy's form_title. Omitted: the source's."
+                  },
+                  "add_fields": {
+                    "type": "array",
+                    "description": "Fields the copy gets besides the source's, each placed by after_field and checked as createFormField checks a field. With add_fields the copy's fields are numbered 1, 2, 3... in their new order. Up to 50.",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "after_field": {
+                          "type": "integer",
+                          "description": "Where the field goes: after the source's field at this place in field_order (1 = its first field); 0 = before every field. Fields with the same after_field keep the order of this list."
+                        },
+                        "field_name": {
+                          "type": "string",
+                          "description": "Internal system key for this field. **Underscores only, no spaces** - e.g. `first_name`, `company_email`. Used as the HTML `name` attribute."
+                        },
+                        "field_text": {
+                          "type": "string",
+                          "description": "Public-facing display label shown to the user. Free-form text - e.g. \"First Name\", \"Your Email Address\"."
+                        },
+                        "field_type": {
+                          "type": "string",
+                          "enum": [
+                            "Checkbox",
+                            "Select",
+                            "Radio",
+                            "YesNo",
+                            "Custom",
+                            "Email",
+                            "HTML",
+                            "Button",
+                            "Textbox",
+                            "textarea",
+                            "Url",
+                            "Date",
+                            "DateTimeLocal",
+                            "File",
+                            "FroalaEditor",
+                            "FroalaEditorUserUpload",
+                            "FroalaEditorUserUploadPreMadeElem",
+                            "FroalaEditorAdmin",
+                            "Tip",
+                            "Hidden",
+                            "Country",
+                            "State",
+                            "Number",
+                            "Password",
+                            "Phone",
+                            "CountryCodePhone",
+                            "Pricebox",
+                            "ReCaptcha",
+                            "HoneyPot",
+                            "Category",
+                            "Years"
+                          ],
+                          "description": "Form field type. Copy spelling exactly — most are TitleCase but `textarea` is lowercase. Grouping + use cases at **Rule: Forms** § Field anatomy → Valid field_type values."
+                        },
+                        "field_required": {
+                          "type": "integer",
+                          "enum": [
+                            0,
+                            1
+                          ],
+                          "description": "`0` or `1`. Forbidden when `field_type` ∈ {`HoneyPot`, `HTML`, `Tip`, `Button`} — wrapper refuses these combinations because the requirement can't be satisfied at submit. `Hidden` is allowed (its value comes from `field_text`)."
+                        },
+                        "field_placeholder": {
+                          "type": "string"
+                        },
+                        "field_ldesc": {
+                          "type": "string",
+                          "description": "Helper text rendered under the input field. Use for instructions / format hints (e.g. \"Use international format\")."
+                        },
+                        "default_value": {
+                          "type": "string",
+                          "description": "Prefilled value the field loads with on render. Accepts a static value OR PHP (e.g. `<?php echo date('Y-m-d'); ?>`) — BD evaluates at render time on any field_type."
+                        },
+                        "field_options": {
+                          "type": "string",
+                          "description": "For `field_type` ∈ {`Radio`, `Checkbox`, `Select`}: `system_name=>label,system_name=>label,...`. LHS submitted value, RHS displayed text. Comma and `=>` are reserved separators. `%%%token%%%` translations supported. Silently ignored on other field types."
+                        },
+                        "field_input_view": {
+                          "type": "integer",
+                          "enum": [
+                            0,
+                            1
+                          ],
+                          "description": "Binary `0`/`1`. For readonly behavior, add the `readonly` CSS class to `input_class` (e.g. `form-control readonly`); do NOT use `field_input_view=2`."
+                        },
+                        "field_display_view": {
+                          "type": "integer",
+                          "enum": [
+                            0,
+                            1
+                          ],
+                          "description": "Show submitted value on front-end record-detail pages. Binary `0`/`1`."
+                        },
+                        "field_email_view": {
+                          "type": "integer",
+                          "enum": [
+                            0,
+                            1
+                          ],
+                          "description": "Include value in notification emails. Binary `0`/`1`."
+                        },
+                        "field_search_view": {
+                          "type": "integer",
+                          "enum": [
+                            0,
+                            1
+                          ],
+                          "description": "Lead Previews flag — value visible in lead-preview cards before purchase. Applies to forms with `form_table=leads`. Schema default empty (treat as `0`); send explicitly when overriding."
+                        },
+                        "field_grid_view": {
+                          "type": "integer",
+                          "enum": [
+                            0,
+                            1
+                          ],
+                          "description": "Table View flag — value renders in admin-dashboard / front-end data tables. Schema default `1`; send `0` to hide."
+                        },
+                        "field_input_view_admin_only": {
+                          "type": "integer",
+                          "enum": [
+                            0,
+                            1
+                          ],
+                          "description": "Admin-only render flag. When `1`, field renders only when an admin is logged-in on the front end with admin-view enabled; members never see it. Use on `form_action_type=default` member-account forms. Default `0`."
+                        },
+                        "json_meta": {
+                          "type": "string",
+                          "description": "JSON-stringified per-field metadata blob (UI rendering + validator config). See **Rule: Forms** § Field anatomy → `json_meta` for the canonical skeleton. Pass the full skeleton even when unused; BD's admin form-builder writes all keys. Validators in `field_validate.validators` only fire when `field_validator_enabled` is `\"1\"`."
+                        },
+                        "input_class": {
+                          "type": "string",
+                          "description": "HTML `class=` attribute on the rendered input. **Required for `field_type=Button`** - without it, submit button renders unstyled.\n\nCanonical Button pattern: `btn btn-lg btn-block <variant>` where `<variant>` is a Bootstrap button class (`btn-primary`/`btn-secondary`/`btn-danger`/`btn-success`/`btn-warning`/`btn-info`/`btn-dark`) or a custom site class. Example: `btn btn-lg btn-block btn-secondary`.\n\nOptional on non-Button fields."
+                        }
+                      },
+                      "required": [
+                        "after_field",
+                        "field_type"
+                      ]
+                    }
                   }
                 },
                 "required": [
