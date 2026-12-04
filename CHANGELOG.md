@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.739] - 2026-12-04
+
+### Fixed
+
+- `updateDesignSettings` override notes ("NOT SHOWN" / "MAY NOT SHOW ON THE HOMEPAGE"), from a review of 6.59.738:
+  - A selector part is no longer split at a space inside parentheses (`.btn:not(.input-group-btn .btn)` stays one part), and `.btn` counts as a key for `border-radius`, where Button Corner Style prints it. Site rules on `.btn`, `.btn-primary` and the hero search button were not reported before.
+  - The selector map marks declarations BD prints with `!important` (`i: 1`); a site rule without `!important` cannot override those and is no longer reported (Box Corner Style named a plain `.well { border-radius: 20px }`).
+  - One note per setting and record, naming up to 3 of its rules (was one rule per record, so a record's second overriding rule went unreported). Up to 40 rules are read per setting.
+  - The generator no longer splits a selector at a `;` inside `[...]` (`.skiptranslate:not([style*="display: none;"]) ~ .header .navbar-fixed-top`).
+- `createWebPage` / `updateWebPage` `enable_hero_section`: `0` now says that `h1` and `h2` print as plain headings above `content` (BD's `.pagehead`, only when one of them is set), and that removing a hero also empties `h1` and `h2` and puts the `h1` text in `content` when it has no `<h1>`. A request to remove the hero left the page heading printed bare above a full-width page.
+
 ## [6.59.738] - 2026-12-04
 
 ### Fixed

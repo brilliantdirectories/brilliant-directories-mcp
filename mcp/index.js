@@ -4868,18 +4868,25 @@ function udsWhere(r) {
   return { place: "the home page CSS", fix: "updatePageCss" };
 }
 const udsStyles = (html) => [...String(html || "").matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join("\n");
+// One note per setting and record, naming up to 3 of its rules, so one record's many rules do not crowd out another record's.
 function udsWcssNotes(idx, rules) {
-  const lines = [];
-  const seen = new Set();
+  const groups = new Map();
   for (const r of rules) {
     const k = r.setting + "|" + JSON.stringify(r.where);
-    if (seen.has(k) || lines.length >= 12) continue;
-    seen.add(k);
+    const g = groups.get(k) || groups.set(k, { r, list: [] }).get(k);
+    const one = `${r.rule} { ${r.sets} }`;
+    if (g.list.length < 3 && !g.list.includes(one)) g.list.push(one);
+  }
+  const lines = [];
+  for (const { r, list } of groups.values()) {
+    if (lines.length >= 12) break;
     const x = idx.get(r.setting);
     const { place, fix } = udsWhere(r);
+    const has = list.length > 1 ? `its own rules on the same elements, ${list.join("; ")}` : `its own rule on the same element, ${list[0]}`;
+    const that = list.length > 1 ? "those rules" : "that rule";
     lines.push(r.choice
-      ? `MAY NOT SHOW ON THE HOMEPAGE: ${x ? x.label : r.setting} (\`${r.setting}\`) is saved, but ${place} has its own rule on the same element, ${r.rule} { ${r.sets} }. Where the page still looks the same, change that rule: ${fix}.`
-      : `NOT SHOWN ON THE HOMEPAGE: ${x ? x.label : r.setting} (\`${r.setting}\`) is saved, but ${place} has its own rule on the same element, ${r.rule} { ${r.sets} }, and the page shows that value. To change what the page shows, change that rule: ${fix}.`);
+      ? `MAY NOT SHOW ON THE HOMEPAGE: ${x ? x.label : r.setting} (\`${r.setting}\`) is saved, but ${place} has ${has}. Where the page still looks the same, change ${that}: ${fix}.`
+      : `NOT SHOWN ON THE HOMEPAGE: ${x ? x.label : r.setting} (\`${r.setting}\`) is saved, but ${place} has ${has}, and the page shows that value. To change what the page shows, change ${that}: ${fix}.`);
   }
   return lines;
 }
@@ -4890,11 +4897,19 @@ function udsSelMap() {
 }
 // BD prints the homepage hero inside all of these; a rule under one overrides a setting printed under another.
 const UDS_HERO = new Set([".homepage_settings", ".homepage_title", ".homepage_map", "#first_container"]);
-function udsSelKey(sel) {
-  const parts = sel.replace(/\s*([>+~])\s*/g, " ").trim().split(/\s+/);
+// A selector's parts, split at the spaces and combinators outside parentheses (".x:not(.a .b)" stays one part).
+function udsParts(sel) {
+  let s = sel, p;
+  do { p = s; s = s.replace(/\([^()]*\)/g, "()"); } while (s !== p);
+  return s.replace(/\s*([>+~])\s*/g, " ").trim().split(/\s+/);
+}
+// .btn is too common a key for most properties; Button Corner Style's corners are printed on .btn itself.
+function udsSelKey(sel, prop) {
+  const wide = (t) => DS_PCSS_WIDE.has(t) && !(prop === "border-radius" && t === ".btn");
+  const parts = udsParts(sel);
   const last = (parts[parts.length - 1] || "").replace(/::?[a-z-]+(\([^)]*\))?/gi, "");
-  const toks = (last.match(/[.#][A-Za-z_][\w-]*/g) || []).filter((t) => !DS_PCSS_WIDE.has(t));
-  const ctx = ((parts[parts.length - 2] || "").match(/[.#][A-Za-z_][\w-]*/g) || []).filter((t) => !DS_PCSS_WIDE.has(t));
+  const toks = (last.match(/[.#][A-Za-z_][\w-]*/g) || []).filter((t) => !wide(t));
+  const ctx = ((parts[parts.length - 2] || "").match(/[.#][A-Za-z_][\w-]*/g) || []).filter((t) => !wide(t));
   if (toks.length) return { toks, tag: null, anc: null, ctx };
   if (last.includes("[")) return null;
   const tag = /^[a-z][a-z0-9]*/i.exec(last);
@@ -4902,7 +4917,7 @@ function udsSelKey(sel) {
   return tag && ancs.length ? { toks: [], tag: tag[0].toLowerCase(), anc: ancs[ancs.length - 1] } : null;
 }
 function udsSelHit(key, sel) {
-  const parts = sel.replace(/\s*([>+~])\s*/g, " ").trim().split(/\s+/);
+  const parts = udsParts(sel);
   const last = (parts[parts.length - 1] || "").replace(/::?[a-z-]+(\([^)]*\))?/gi, "");
   const has = (hay, t) => { for (let i = hay.indexOf(t); i >= 0; i = hay.indexOf(t, i + 1)) if (!/[\w-]/.test(hay.charAt(i + t.length))) return true; return false; };
   const under = (hay, t) => has(hay, t) || (UDS_HERO.has(t) && [...UDS_HERO].some((a) => has(hay, a)));
@@ -4993,7 +5008,7 @@ async function udsWidgetCss(config, changed) {
     for (const c of todo) {
       for (const e of map[c.name]) {
         const first = map[c.name][0];
-        const keys = e.s.filter((x) => e.c || e === first || !first.s.includes(x)).map((x) => udsSelKey(x)).filter(Boolean);
+        const keys = e.s.filter((x) => e.c || e === first || !first.s.includes(x)).map((x) => udsSelKey(x, e.p)).filter(Boolean);
         if (!keys.length) continue;
         const side = /^(padding|margin)-(top|right|bottom|left)$/.exec(e.p);
         const prop = e.p === "background" ? "background(?:-color|-image)?" : e.p === "border-radius" ? "border(?:-[a-z]+)*-radius" : e.p === "border" ? "(?:border|outline)(?!-[a-z-]*radius)(?:-[a-z-]+)?" : side ? side[1] + "(?:-" + side[2] + ")?" : e.p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -5006,6 +5021,7 @@ async function udsWidgetCss(config, changed) {
           if (!part) continue;
           const sets = d[0].slice(d[0].indexOf(d[1])).trim();
           const flat = (v) => String(v == null ? "" : v).replace(/!important/i, "").replace(/\s+/g, "").replace(/^(\d+)px$/i, "$1").toLowerCase();
+          if (e.i && !/!important/i.test(d[2])) continue;
           if (!e.c && flat(d[2]) === flat(c.after || got.values[c.name])) continue;
           if (out.some((o) => o.setting === c.name && o.rule === part && JSON.stringify(o.where) === JSON.stringify(src.where))) continue;
           if (sets.length > 140) continue;
@@ -5016,7 +5032,7 @@ async function udsWidgetCss(config, changed) {
   }
   out.sort((a, b) => Number(!!b.important) - Number(!!a.important));
   const per = {};
-  const kept = out.filter((o) => (per[o.setting] = (per[o.setting] || 0) + 1) <= 12);
+  const kept = out.filter((o) => (per[o.setting] = (per[o.setting] || 0) + 1) <= 40);
   return kept.length ? kept : null;
 }
 
