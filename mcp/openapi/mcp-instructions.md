@@ -1193,7 +1193,7 @@ The homepage's visible content is built from **Design Settings**, NOT edited wit
 
 **When setting a sidebar on any page or post type**, the name must match one of:
 
-**(a) The Master Default Sidebars** (always available; `listSidebars` returns them with `is_default: true` and `sidebar_id: null`; verbatim order from the admin UI dropdown):
+**(a) The Master Default Sidebars** (always available; `listSidebars` returns each with `is_default: true` and `sidebar_id: null`, or the site's own copy of the same name in its place; verbatim order from the admin UI dropdown):
 
 - `Global Website Search`
 - `Member Profile Page`
