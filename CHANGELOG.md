@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.745] - 2026-12-04
+
+### Fixed
+
+- `getDesignSettings` block `hero.search_box`: the "search hidden on phones" rule is now given as the exact `updatePageCss` call the tool accepts (`selector`, `css`, `media`, with the search recipe's `:not(#_#_#_#_#_#_)` weight). The 6.59.744 wording was plain CSS that the tool refused three times before a call landed.
+
 ## [6.59.744] - 2026-12-04
 
 ### Fixed
