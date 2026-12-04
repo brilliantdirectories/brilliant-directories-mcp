@@ -8429,6 +8429,15 @@ async function _masterSidebarWidgets(config, ids) {
   return { byMaster };
 }
 
+// true when this site's BD API lists sidebar widget placements: the same core release (bd-core-files PR 7100) gives master sidebar rows
+// default_sidebar_id. Before it, the API lists no placements at all. rows: sidebar rows already read; masters among them decide without a call.
+async function _siteListsSidebarWidgets(config, rows) {
+  const m = (rows || []).filter((r) => r && r.is_default === true);
+  if (m.length) return m.some((r) => Number(r.default_sidebar_id) > 0);
+  const body = _sbBody(await makeRequest(config, "GET", "/api/v2/sidebars/get", { property: ["is_default"], property_value: ["true"], property_operator: ["="], limit: 1 }, null));
+  return !!(body && body.status === "success" && Array.isArray(body.message) && body.message.some((r) => r && Number(r.default_sidebar_id) > 0));
+}
+
 // A widget a sidebar can hold: one of the site's own widgets or a master default listWidgets returns. true, false, or null when BD could not be asked.
 async function _widgetNameExists(domain, apiKey, widgetName) {
   try {
@@ -8495,6 +8504,7 @@ async function setSidebarWidgets(config, args) {
     if (args.create !== true) return fail(`"${name}" is not a sidebar of this site. Send create: true to create it.`);
     if (!SIDEBAR_NAME_RE.test(name) || name.length > 100) return fail("A sidebar name takes letters, digits, spaces and - @ & _ only, up to 100 characters.");
   }
+  if ((!create || master) && !(await _siteListsSidebarWidgets(config, Object.values(list.masterRows)))) return fail(`This site's BD API does not list sidebar widgets, so setSidebarWidgets only creates new sidebars on this site. "${name}" was not changed.`);
 
   const checks = await Promise.all(widgets.map((w) => _widgetNameExists(config.domain, config.apiKey, w)));
   if (checks.some((c) => c === null)) return fail("Could not check the widget names (BD did not answer). Send the same call again.");
@@ -8562,7 +8572,6 @@ async function setSidebarWidgets(config, args) {
   };
   if (failed.length) out.failed = failed;
   if (after.error) out.message = "The widgets were written but could not be read back.";
-  if (!create && rows.length === 0) out.note = "This API listed no widgets in this sidebar before the call, so none were removed. Widgets placed in BD admin may not be listed by this API.";
   if (before.length) out.undo = { name: sidebar.name, widgets: before };
   return out;
 }
@@ -12308,7 +12317,7 @@ async function main() {
       }
 
       // Each sidebar's widgets: the site's own by sidebar_id, a master default by its default_sidebar_id.
-      if ((name === "getSidebar" || name === "listSidebars") && result.body && result.body.status === "success" && Array.isArray(result.body.message)) {
+      if ((name === "getSidebar" || name === "listSidebars") && result.body && result.body.status === "success" && Array.isArray(result.body.message) && await _siteListsSidebarWidgets(config, result.body.message)) {
         const own = result.body.message.filter((r) => r && r.sidebar_id !== null && r.sidebar_id !== undefined && r.sidebar_id !== "" && r.is_default !== true);
         if (own.length && own.length <= 50) {
           const read = await _sidebarPlacements(config, own.map((r) => String(r.sidebar_id)));

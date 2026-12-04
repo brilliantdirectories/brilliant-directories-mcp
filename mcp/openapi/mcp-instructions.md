@@ -1204,7 +1204,7 @@ The homepage's visible content is built from **Design Settings**, NOT edited wit
 
 **(b) A custom sidebar row returned by `listSidebars`.**
 
-**A sidebar's widgets:** `listSidebars` returns `widgets` (names, top to bottom) on every sidebar, master defaults included; `getSidebar` on the site's own. `setSidebarWidgets` sets a site sidebar's widgets in order and creates the sidebar with `create: true`. A master default is never changed: `setSidebarWidgets` with its exact name and `create: true` makes the site's copy with the same name, which replaces the master on this site; later calls change the copy. A plan's checkout sidebar is the plan's `signup_sidebar` (`updateMembershipPlan`).
+**A sidebar's widgets:** where this site's BD API lists sidebar widgets, `listSidebars` returns `widgets` (names, top to bottom) on every sidebar, master defaults included, and `getSidebar` on the site's own. Without `widgets`, `setSidebarWidgets` only creates new sidebars. `setSidebarWidgets` sets a site sidebar's widgets in order and creates the sidebar with `create: true`. A master default is never changed: `setSidebarWidgets` with its exact name and `create: true` makes the site's copy with the same name, which replaces the master on this site; later calls change the copy. A plan's checkout sidebar is the plan's `signup_sidebar` (`updateMembershipPlan`).
 
 Empty string = no sidebar.
 

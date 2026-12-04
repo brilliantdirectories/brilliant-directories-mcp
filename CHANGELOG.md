@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.747] - 2026-12-04
+
+### Fixed
+
+- `setSidebarWidgets` on a site whose BD API lists no sidebar widgets (BD before bd-core-files PR 7100): a change to an existing sidebar added the new widgets beside the old ones, and a master's copy was refused with "Send the same call again". On such a site it now only creates new sidebars and refuses the rest, nothing written; `listSidebars` and `getSidebar` return no `widgets` there in place of `[]`.
+
 ## [6.59.746] - 2026-12-04
 
 ### Added
