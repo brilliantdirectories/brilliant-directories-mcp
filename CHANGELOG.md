@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.729] - 2026-12-03
+
+### Changed
+
+- `updateMembershipPlan`: the dashboard header and footer fields name their admin options (None Selected = `" "`, Use Text Editor = `dashboard_header_custom` / `dashboard_footer_custom`, Use Custom Widget = a site widget name), state that the header and the footer each print one source at a time, that the HTML fields render `[widget=]`, `[form=]` and `[menu=]` shortcodes, and that switching away from Use Text Editor keeps the saved HTML without printing it.
+
 ## [6.59.728] - 2026-12-03
 
 ### Changed
