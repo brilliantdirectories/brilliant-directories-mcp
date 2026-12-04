@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.737] - 2026-12-04
+
+### Changed
+
+- `createWebPage` / `updateWebPage` `h1`, `h2` and "H1/H2 print once": each condition names `enable_hero_section` by value (1 or 2, or 0 or left out) instead of "with a hero" / "without a hero", and states that a hero section built inside `content` does not set `enable_hero_section`. A create that built its hero inside `content` read "no hero" as false and set `h1`/`h2` as well, so the heading printed twice.
+
 ## [6.59.736] - 2026-12-04
 
 ### Changed
