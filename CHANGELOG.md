@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.748] - 2026-12-04
+
+### Added
+
+- `copyForm` copies a form, its settings and every field, each column as the source has it, under the same name (the site's copy of a BD master form) or a new one, and reads the copy back (`identical`). A name taken by a site form or a BD master form is refused, nothing written, with the question for the user: which one gets a different name.
+- `renameForm` renames one of the site's own forms and its fields; membership plans whose `signup_form` is that form keep it under the new name.
+- `updateMembershipPlan` sets `signup_form`, the form on the plan's checkout page; a name `listForms` does not return is refused.
+
+### Changed
+
+- Forms rule, `createFormField`: a copy of a form is made with `copyForm`, not field by field. A form Butler rebuilt field by field on production lost `form_layout`, `trigger_data_flow`, field names and view columns.
+
 ## [6.59.747] - 2026-12-04
 
 ### Fixed

@@ -3300,7 +3300,7 @@ async function formFieldOnDefaultForm(config, args) {
   const rows = r && r.status === 200 && r.body && Array.isArray(r.body.message) ? r.body.message : [];
   const mine = rows.filter((x) => x && x.form_name === name);
   if (!mine.length || mine.some((x) => x.form_id)) return null;
-  return `Not saved: ${name} is BD's default form on this site (form_id is null). A field added to a default form replaces BD's fields in lists and emails and does not appear on the form itself. BD makes the site its own copy on the first save in the admin Form Builder (Form Builder > ${name} > Customize, change a field, save). After that save createFormField works on this form.`;
+  return `Not saved: ${name} is BD's default form on this site (form_id is null). A field added to a default form replaces BD's fields in lists and emails and does not appear on the form itself. copyForm {form_name: "${name}"} makes the site's own copy, every field and setting, under the same name; to change one membership plan's form only, copyForm with new_form_name, then updateMembershipPlan signup_form. Then createFormField works on the copy.`;
 }
 
 // A guard that rewrote a replaced field (sanitising, class fixes) makes the planned undo stale: undo then covers what
@@ -7020,8 +7020,8 @@ const WRITE_KEEP_SETS = {
   createRedirect: ["redirect_id","type","old_filename","new_filename"],
   updateRedirect: ["redirect_id","type","old_filename","new_filename"],
 
-  // Membership plans (name, member dashboard header/footer, checkout sidebar)
-  updateMembershipPlan: ["subscription_id","subscription_name","user_dashboard_header_widget","membership_dashboard_header_content","user_dashboard_footer_widget","membership_dashboard_footer_content","signup_sidebar","signup_promotion_widget"],
+  // Membership plans (name, member dashboard header/footer, checkout sidebar and sign-up form)
+  updateMembershipPlan: ["subscription_id","subscription_name","user_dashboard_header_widget","membership_dashboard_header_content","user_dashboard_footer_widget","membership_dashboard_footer_content","signup_sidebar","signup_promotion_widget","signup_form"],
 
   // Smart lists
   createSmartList: ["smart_list_id","smart_list_name","smart_list_type","smart_list_created"],
@@ -8372,6 +8372,23 @@ async function _siteWidgetExists(domain, apiKey, widgetName) {
 }
 
 // A sidebar name the site's sidebar list returns: one of its own or a master default. Returns true, false, or null when BD could not be asked.
+// A form listForms returns: the site's own or a BD master form (each is read with its is_default). true, false, or null when BD could not be asked.
+async function _formExists(domain, apiKey, name) {
+  try {
+    for (const def of ["false", "true"]) {
+      const url = new URL(`/api/v2/form/get`, `https://${domain}`);
+      for (const [p, v] of [["form_name", name], ["is_default", def]]) { url.searchParams.append("property[]", p); url.searchParams.append("property_value[]", v); url.searchParams.append("property_operator[]", "="); }
+      url.searchParams.set("limit", "5");
+      const resp = await fetch(url.toString(), { method: "GET", headers: { "X-Api-Key": apiKey, Accept: "application/json" } });
+      if (!resp.ok && resp.status !== 404) return null;
+      const body = await resp.json().catch(() => null);
+      if (!body) return null;
+      if ((Array.isArray(body.message) ? body.message : []).some((r) => r && r.form_name === name)) return true;
+    }
+    return false;
+  } catch { return null; }
+}
+
 async function _sidebarExists(domain, apiKey, name) {
   try {
     const url = new URL(`/api/v2/sidebars/get`, `https://${domain}`);
@@ -8576,8 +8593,131 @@ async function setSidebarWidgets(config, args) {
   return out;
 }
 
+// A form copy takes every column of its source except these: the copy gets its own id, name and timestamp.
+const FORM_COPY_SKIP = ["tablesExists", "form_id", "field_id", "form_name", "revision_timestamp", "is_default"];
+const FORM_NAME_RE = /^[A-Za-z0-9_-]{1,100}$/;
+
+// One form's row and fields in field_order: the site's own (isDefault false) or BD's master (true). { form, fields }, { form: null } or { error }.
+async function _formWithFields(config, name, isDefault) {
+  const q = (limit) => ({ property: ["form_name", "is_default"], property_value: [name, isDefault ? "true" : "false"], property_operator: ["=", "="], limit });
+  const fb = _sbBody(await makeRequest(config, "GET", "/api/v2/form/get", q(10), null));
+  const fEmpty = !!fb && fb.status === "error" && / not found$/.test(String(fb.message));
+  if (!fEmpty && (!fb || fb.status !== "success" || !Array.isArray(fb.message))) return { error: `could not read the form "${name}"` };
+  const form = fEmpty ? null : (fb.message.find((r) => r && r.form_name === name) || null);
+  if (!form) return { form: null };
+  const lb = _sbBody(await makeRequest(config, "GET", "/api/v2/form_fields/get", q(100), null));
+  const lEmpty = !!lb && lb.status === "error" && / not found$/.test(String(lb.message));
+  if (!lEmpty && (!lb || lb.status !== "success" || !Array.isArray(lb.message))) return { error: `could not read the fields of "${name}"` };
+  if (!lEmpty && Number(lb.total) > lb.message.length) return { error: `"${name}" has more than 100 fields` };
+  const fields = (lEmpty ? [] : lb.message.filter((r) => r && r.form_name === name)).sort((a, b) => (Number(a.field_order) || 0) - (Number(b.field_order) || 0));
+  return { form, fields };
+}
+
+// A copy's write sends "" as the source holds it; makeRequest leaves "" out of every body. Returns BD's JSON body or null.
+async function _formWrite(config, method, path, body) {
+  try {
+    const resp = await fetch((config.apiUrl || "").replace(/\/+$/, "") + path, { method, headers: { "X-Api-Key": config.apiKey, Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body).toString() });
+    return await resp.json().catch(() => null);
+  } catch { return null; }
+}
+
+function _formCopyBody(row, set) {
+  const b = {};
+  for (const [k, v] of Object.entries(row)) if (!FORM_COPY_SKIP.includes(k) && v !== null && v !== undefined) b[k] = typeof v === "object" ? JSON.stringify(v) : String(v);
+  return Object.assign(b, set);
+}
+
+// Columns of a copy that differ from its source; form_title is left out when the call set it.
+function _formCopyDiff(src, copy, titleSet) {
+  const out = [];
+  const same = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
+  for (const k of Object.keys(src.form)) if (!FORM_COPY_SKIP.includes(k) && !(titleSet && k === "form_title") && !same(src.form[k], copy.form[k])) out.push(`form ${k}`);
+  if (src.fields.length !== copy.fields.length) out.push(`${src.fields.length} fields in the source, ${copy.fields.length} in the copy`);
+  src.fields.forEach((f, i) => { const c = copy.fields[i] || {}; for (const k of Object.keys(f)) if (!FORM_COPY_SKIP.includes(k) && !same(f[k], c[k])) out.push(`field ${i + 1} (${f.field_name || f.field_type}) ${k}`); });
+  return out;
+}
+
+// Synthetic tool: copyForm — the site's copy of a form, every column of the form and of each field, under the same or a new name.
+async function copyForm(config, args) {
+  const fail = (message) => ({ status: "error", message: "Nothing was written. " + message });
+  const src = typeof args.form_name === "string" ? args.form_name.trim() : "";
+  if (!src) return fail("form_name is required: the form to copy, as listForms returns it.");
+  const dst = typeof args.new_form_name === "string" && args.new_form_name.trim() ? args.new_form_name.trim() : src;
+  if (!FORM_NAME_RE.test(dst)) return fail("new_form_name takes letters, digits, _ and - only, up to 100 characters.");
+  const title = typeof args.form_title === "string" ? args.form_title.trim() : "";
+  const site = await _formWithFields(config, src, false);
+  if (site.error) return fail(site.error + ". Send the same call again.");
+  const master = site.form ? { form: null } : await _formWithFields(config, src, true);
+  if (master.error) return fail(master.error + ". Send the same call again.");
+  const source = site.form ? site : master;
+  if (!source.form) return fail(`"${src}" is not a form listForms returns.`);
+  if (dst === src && site.form) return fail(`"${src}" is already this site's own form (form_id ${site.form.form_id}). Change it with updateForm and the form field tools, or send new_form_name to make a second form from it.`);
+  if (dst !== src) {
+    const taken = await _formWithFields(config, dst, false);
+    if (taken.error) return fail(taken.error + ". Send the same call again.");
+    if (taken.form) return fail(`A form named "${dst}" already exists on this site (form_id ${taken.form.form_id}, "${taken.form.form_title}"). Ask the user which one gets a different name: this copy (send another new_form_name) or the existing form (renameForm it, then send this call again).`);
+    const mTaken = await _formWithFields(config, dst, true);
+    if (mTaken.error) return fail(mTaken.error + ". Send the same call again.");
+    if (mTaken.form) return fail(`"${dst}" is the name of a BD master form, and a site form with that name replaces it on this site. Ask the user for another new_form_name.`);
+  }
+  const fr = await _formWrite(config, "POST", "/api/v2/form/create", _formCopyBody(source.form, Object.assign({ form_name: dst }, title ? { form_title: title } : {})));
+  const rec = fr && fr.status === "success" ? (Array.isArray(fr.message) ? fr.message[0] : fr.message) : null;
+  if (!rec || !rec.form_id) return fail(`The form was not created (${(fr && typeof fr.message === "string" && fr.message) || "no answer"}).`);
+  const failed = [];
+  for (const f of source.fields) {
+    const b = await _formWrite(config, "POST", "/api/v2/form_fields/create", _formCopyBody(f, { form_name: dst }));
+    if (!b || b.status !== "success") failed.push(`field ${f.field_name || f.field_type} (order ${f.field_order})`);
+  }
+  const copy = await _formWithFields(config, dst, false);
+  const out = {
+    status: failed.length ? "partial" : "success",
+    form: { form_id: Number(rec.form_id), form_name: dst, form_title: title || source.form.form_title, copied_from: src, source: site.form ? "site form" : "BD master form" },
+    fields: copy.fields ? copy.fields.length : null,
+  };
+  if (copy.error || !copy.form) out.message = "The copy was written but could not be read back.";
+  else { const d = _formCopyDiff(source, copy, !!title); out.identical = d.length === 0; if (d.length) out.differences = d; }
+  if (failed.length) out.failed = failed;
+  if (dst === src) out.note = `This site now uses its own "${dst}" in place of BD's master form.`;
+  return out;
+}
+
+// Synthetic tool: renameForm — renames one of the site's own forms and its fields; membership plans that use it keep it under the new name.
+async function renameForm(config, args) {
+  const fail = (message) => ({ status: "error", message: "Nothing was written. " + message });
+  const from = typeof args.form_name === "string" ? args.form_name.trim() : "";
+  const to = typeof args.new_form_name === "string" ? args.new_form_name.trim() : "";
+  if (!from || !to) return fail("form_name and new_form_name are required.");
+  if (!FORM_NAME_RE.test(to)) return fail("new_form_name takes letters, digits, _ and - only, up to 100 characters.");
+  if (from === to) return fail("new_form_name is the form's current name.");
+  const cur = await _formWithFields(config, from, false);
+  if (cur.error) return fail(cur.error + ". Send the same call again.");
+  if (!cur.form) return fail(`"${from}" is not one of this site's own forms. A BD master form keeps its name; copyForm makes the site's copy of it.`);
+  for (const def of [false, true]) {
+    const t = await _formWithFields(config, to, def);
+    if (t.error) return fail(t.error + ". Send the same call again.");
+    if (t.form) return fail(`"${to}" is already the name of ${def ? "a BD master form" : "a form of this site"}. Ask the user for another name.`);
+  }
+  const mb = _sbBody(await makeRequest(config, "GET", "/api/v2/users_meta/get", { property: ["database", "key", "value"], property_value: ["subscription_types", "signup_form", from], property_operator: ["=", "=", "="], limit: 100 }, null));
+  const plans = mb && mb.status === "success" && Array.isArray(mb.message) ? mb.message.filter((m) => m && m.value === from).map((m) => String(m.database_id)) : [];
+  const fr = _sbBody(await makeRequest(config, "PUT", "/api/v2/form/update", null, { form_id: cur.form.form_id, form_name: to }));
+  if (!fr || fr.status !== "success") return fail(`The form was not renamed (${(fr && typeof fr.message === "string" && fr.message) || "no answer"}).`);
+  const failed = [];
+  for (const f of cur.fields) {
+    const b = _sbBody(await makeRequest(config, "PUT", "/api/v2/form_fields/update", null, { field_id: f.field_id, form_name: to }));
+    if (!b || b.status !== "success") failed.push(`field ${f.field_name || f.field_type} (order ${f.field_order})`);
+  }
+  for (const id of plans) {
+    const b = _sbBody(await makeRequest(config, "PUT", "/api/v2/subscription_types/update", null, { subscription_id: id, signup_form: to }));
+    if (!b || b.status !== "success") failed.push(`membership plan ${id}`);
+  }
+  const out = { status: failed.length ? "partial" : "success", form: { form_id: Number(cur.form.form_id), form_name: to, renamed_from: from }, fields: cur.fields.length, plans_moved: plans.map(Number), note: `A page or widget that names the form in a [form=${from}] shortcode is not changed.` };
+  if (failed.length) out.failed = failed;
+  return out;
+}
+
 // updateMembershipPlan: a widget field takes " ", its own side's custom constant, or a site widget name; signup_sidebar takes ""
-// (sent to BD as a clear, which ignores an empty value) or a sidebar the site lists; signup_promotion_widget takes 1 to 6. Returns an error message, or "".
+// (sent to BD as a clear, which ignores an empty value) or a sidebar the site lists; signup_promotion_widget takes 1 to 6; signup_form takes a form
+// listForms returns. Returns an error message, or "".
 async function _checkPlanDashboardArgs(domain, apiKey, args) {
   if (args.signup_promotion_widget !== undefined && args.signup_promotion_widget !== null && !/^[1-6]$/.test(String(args.signup_promotion_widget).trim())) {
     return `Not changed: signup_promotion_widget takes 1 (Left Slim), 2 (Right Slim), 3 (Left Wide), 4 (Right Wide), 5 (Do Not Display) or 6 (Use Default Setting).`;
@@ -8595,6 +8735,13 @@ async function _checkPlanDashboardArgs(domain, apiKey, args) {
       if (!found) return `Not changed: "${sb}" is not a sidebar of this site. signup_sidebar takes "" (No Sidebar) or the exact name of a sidebar from listSidebars (the site's own and the master defaults).`;
       args.signup_sidebar = sb;
     }
+  }
+  if (args.signup_form !== undefined && args.signup_form !== null) {
+    const fm = String(args.signup_form).trim();
+    const found = fm === "" ? false : await _formExists(domain, apiKey, fm);
+    if (found === null) return `Not changed: could not check that "${fm}" is a form of this site (BD did not answer). Send the same call again.`;
+    if (!found) return `Not changed: signup_form takes the exact form_name of a form listForms returns (the site's own or a BD master form); "${fm}" is not one.`;
+    args.signup_form = fm;
   }
   for (const side of ["header", "footer"]) {
     const field = `user_dashboard_${side}_widget`;
@@ -10910,6 +11057,14 @@ async function main() {
       return {
         content: [{ type: "text", text: JSON.stringify(set, null, 2) }],
         isError: set.status === "error",
+      };
+    }
+
+    if (name === "copyForm" || name === "renameForm") {
+      const done = name === "copyForm" ? await copyForm(config, args || {}) : await renameForm(config, args || {});
+      return {
+        content: [{ type: "text", text: JSON.stringify(done, null, 2) }],
+        isError: done.status === "error",
       };
     }
 

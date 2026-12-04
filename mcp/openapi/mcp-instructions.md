@@ -241,7 +241,7 @@ Every form belongs to ONE of three classes, keyed on `form_table` (and `form_act
 |---|---|---|---|---|
 | Standard public | `website_contacts` | `widget` / `notification` / `redirect` | `form_inquiries` (forms inbox) | Default for ALL public-facing capture: contact, quote request, ebook / lead-magnet, newsletter, survey, waitlist, generic email capture. Submitter-name field: `yourname`. |
 | Lead-saving | `leads` | `widget` | `leads` | BD's Get-Matched member-routing flow ONLY. Clone `bootstrap_get_match`. See § Lead-match special case. |
-| Member-dashboard | `users_data` | `default` | `users_data` (+ `users_meta` for custom fields) | Logged-in member dashboard (Contact Details / About Me / Additional Details). Never free-create from scratch — clone an existing dashboard form via `createForm`. See § Member-dashboard special case. |
+| Member-dashboard | `users_data` | `default` | `users_data` (+ `users_meta` for custom fields) | Logged-in member dashboard (Contact Details / About Me / Additional Details). Never free-create from scratch — copy an existing dashboard form with `copyForm`. See § Member-dashboard special case. |
 
 Ambiguity prompt: "Standard public form (saves to your forms inbox) or Lead-saving form (auto-routes to matching members via BD's Get-Matched flow)?"
 
@@ -263,14 +263,7 @@ Read-back tools per class: inquiries via `listFormInquiries` / `getFormInquiry` 
 
 #### § Cloning a form (verbatim copy with a new slug)
 
-There is no `cloneForm` tool — clone is a 4-step recipe agents run themselves. Use this when the user asks to "duplicate this form", "copy form X", or to create a Lead-saving form (always start from `bootstrap_get_match` per § Lead-match special case):
-
-1. `listForms property=form_name property_value=<source> property_operator==` — find the source form's `form_id`, then `getForm form_id=<id>` for full settings (or use the `listForms` row directly if it has every needed field).
-2. `createForm` with the source's settings verbatim, swapping ONLY `form_name` (run **Rule: Pre-check natural keys** first) and `form_title` (user's display name). Do NOT override the source's `form_action_type` / `form_action_div` / `form_success_message` with the § Form-level recipe canonical defaults — the cloned values are authoritative.
-3. `listFormFields property=form_name property_value=<source> property_operator==` — read every field row (use `include_view_flags=true include_meta=true` if the source uses non-default view flags or validators).
-4. For each row in field_order: `createFormField form_name=<new>` carrying `field_name`, `field_text`, `field_type`, `field_order`, plus any view-flags / `field_options` / `default_value` / `json_meta` / `input_class` the source had set. Preserve `[widget=...]` shortcodes and `%%%token%%%` translations verbatim — no canonicalization.
-
-`field_id` is auto-assigned per row; do NOT carry it forward. `revision_timestamp` is BD-managed.
+`copyForm {form_name: <source>, new_form_name: <new>, form_title?}` copies the form's settings and every field, each column as the source has it, and reads the copy back (`identical: true`). Use it when the user asks to "duplicate this form" or "copy form X", to create a Lead-saving form (from `bootstrap_get_match` per § Lead-match special case), or to change a BD master form (`copyForm {form_name}`: the site's copy under the same name). For a name already taken, `copyForm` refuses and says to ask the user which one gets a different name.
 
 #### § Form-level recipe (every public form)
 
@@ -442,7 +435,7 @@ Step-wizard layouts use `Custom` field_types to open and close `<div>` wrappers.
 
 #### § Member-dashboard special case
 
-**3 canonical forms power every member's dashboard. Never free-create from scratch; only get / edit / clone-and-assign via `createForm`.**
+**3 canonical forms power every member's dashboard. Never free-create from scratch; only get / edit / copy (`copyForm`) and assign.**
 
 | Form name | Tab |
 |---|---|

@@ -6935,7 +6935,7 @@
             }
           }
         },
-        "description": "Create a new formfield record. Writes live data.\n\n**Required:** `form_name`, `field_name`, `field_text`, `field_type`, `field_order`.\n\n**Refused on BD's default form** (`listForms` returns it with `form_id: null`): a field added there replaces BD's fields in lists and emails and does not appear on the form itself. BD makes the site its own copy on the first save in the admin Form Builder (the form > Customize, change a field, save).\n\n**Canonical `field_name` for `form_table=website_contacts`:** `yourname` / `inquiry_email` / `phone` / `comments` (NOT `name` / `email` / `message` — those persist but don't surface in the admin inbox columns). Anything else = custom `field_name`. Full table at **Rule: Forms** § Form classes.\n\nSee **Rule: Forms** § Field anatomy for field shape, view-flag defaults, validators, and the canonical `json_meta` skeleton. § Form-level recipe covers the tail pattern. § Lead-match / § Member-dashboard cover special-case forms.\n\n**Wrapper-enforced refusals:** (1) `field_required=1` with `field_type` ∈ {`HoneyPot`, `HTML`, `Tip`, `Button`} — `Hidden` is allowed. (2) `field_type` not in the canonical enum (strict case match; `textarea` is the lone lowercase value). (3) `field_type=Hidden` with empty `field_name` or empty `field_text`. (4) Non-binary value on any of `field_required` / `field_input_view` / `field_display_view` / `field_email_view` / `field_search_view` / `field_grid_view` / `field_input_view_admin_only` (empty / omitted accepted — BD applies per-field defaults).\n\n**Agent pre-checks** (NOT wrapper-enforced): `field_name` uniqueness within form, single submit element per form. See **Rule: Forms** § Wrapper-enforced invariants → Agent-side responsibilities.\n\n**See also:** `updateFormField`, `listFormFields`.\n\n"
+        "description": "Create a new formfield record. Writes live data.\n\n**Required:** `form_name`, `field_name`, `field_text`, `field_type`, `field_order`.\n\n**Refused on BD's default form** (`listForms` returns it with `form_id: null`): a field added there replaces BD's fields in lists and emails and does not appear on the form itself. `copyForm` makes the site's own copy, every field and setting, under the same name or a new one.\n\n**Canonical `field_name` for `form_table=website_contacts`:** `yourname` / `inquiry_email` / `phone` / `comments` (NOT `name` / `email` / `message` — those persist but don't surface in the admin inbox columns). Anything else = custom `field_name`. Full table at **Rule: Forms** § Form classes.\n\nSee **Rule: Forms** § Field anatomy for field shape, view-flag defaults, validators, and the canonical `json_meta` skeleton. § Form-level recipe covers the tail pattern. § Lead-match / § Member-dashboard cover special-case forms.\n\n**Wrapper-enforced refusals:** (1) `field_required=1` with `field_type` ∈ {`HoneyPot`, `HTML`, `Tip`, `Button`} — `Hidden` is allowed. (2) `field_type` not in the canonical enum (strict case match; `textarea` is the lone lowercase value). (3) `field_type=Hidden` with empty `field_name` or empty `field_text`. (4) Non-binary value on any of `field_required` / `field_input_view` / `field_display_view` / `field_email_view` / `field_search_view` / `field_grid_view` / `field_input_view_admin_only` (empty / omitted accepted — BD applies per-field defaults).\n\n**Agent pre-checks** (NOT wrapper-enforced): `field_name` uniqueness within form, single submit element per form. See **Rule: Forms** § Wrapper-enforced invariants → Agent-side responsibilities.\n\n**See also:** `updateFormField`, `listFormFields`.\n\n"
       }
     },
     "/api/v2/form_fields/update": {
@@ -7267,7 +7267,7 @@
     "/api/v2/subscription_types/update": {
       "put": {
         "operationId": "updateMembershipPlan",
-        "summary": "Set a membership plan's name, member dashboard header and footer, and checkout sidebar",
+        "summary": "Set a membership plan's name, member dashboard header and footer, and checkout sidebar and form",
         "tags": [
           "Membership Plans"
         ],
@@ -7320,6 +7320,10 @@
                       "6"
                     ],
                     "description": "Admin field Sign Up Page Sidebar Position: where `signup_sidebar` prints on this plan's checkout page. `1` Left Slim, `2` Right Slim, `3` Left Wide, `4` Right Wide, `5` Do Not Display, `6` Use Default Setting: the design setting `custom_checkout_sidebar_position`, whose `6` is Do Not Display. Empty also uses the design setting. Nothing prints while `signup_sidebar` is empty."
+                  },
+                  "signup_form": {
+                    "type": "string",
+                    "description": "The form on this plan's checkout page: the exact form_name of a form listForms returns (the site's own or a BD master form). Any other name is refused, and nothing is written. To change the form for this plan only, `copyForm` with `new_form_name` first."
                   }
                 }
               }
@@ -7338,7 +7342,7 @@
             }
           }
         },
-        "description": "Set a membership plan's name, what prints above (header) and below (footer) the dashboard modules on its member dashboard (/account/home), and the sidebar on its checkout page (/checkout/<subscription_id>). Writes live data. This tool changes only these plan fields; every other plan setting is changed in BD admin → Membership Plans.\n\n**Use when:** the owner renames a plan, asks for content at the top or bottom of the member dashboard (/account/home) for one plan, or asks for a sidebar on a plan's checkout page. A checkout sidebar is `signup_sidebar` plus `signup_promotion_widget` of the plan that checkout page signs up for. The logged-in member's plan id is in the page's body class `session-plan-level-<subscription_id>`.\n\n**Required:** `subscription_id`.\n\n**Values:** the header and the footer are set separately, and each prints one source: `user_dashboard_header_widget` is `\" \"` (off), `dashboard_header_custom` (prints `membership_dashboard_header_content`) or a site widget name; `user_dashboard_footer_widget` is `\" \"` (off), `dashboard_footer_custom` (prints `membership_dashboard_footer_content`) or a site widget name. The HTML fields render `[widget=]`, `[form=]` and `[menu=]` shortcodes. A widget name that is not one of the site's own widgets is refused, and nothing is written.\n\n**Read current values:** `getMembershipPlan subscription_id=<id> include_plan_config=1`.\n\n**Returns:** `{ status: \"success\", message: {...updatedRecord} }`."
+        "description": "Set a membership plan's name, what prints above (header) and below (footer) the dashboard modules on its member dashboard (/account/home), and the sidebar and the sign-up form on its checkout page (/checkout/<subscription_id>). Writes live data. This tool changes only these plan fields; every other plan setting is changed in BD admin → Membership Plans.\n\n**Use when:** the owner renames a plan, asks for content at the top or bottom of the member dashboard (/account/home) for one plan, or asks for a sidebar on a plan's checkout page or a change to its form. A checkout sidebar is `signup_sidebar` plus `signup_promotion_widget` of the plan that checkout page signs up for. The logged-in member's plan id is in the page's body class `session-plan-level-<subscription_id>`.\n\n**Required:** `subscription_id`.\n\n**Values:** the header and the footer are set separately, and each prints one source: `user_dashboard_header_widget` is `\" \"` (off), `dashboard_header_custom` (prints `membership_dashboard_header_content`) or a site widget name; `user_dashboard_footer_widget` is `\" \"` (off), `dashboard_footer_custom` (prints `membership_dashboard_footer_content`) or a site widget name. The HTML fields render `[widget=]`, `[form=]` and `[menu=]` shortcodes. A widget name that is not one of the site's own widgets is refused, and nothing is written.\n\n**Read current values:** `getMembershipPlan subscription_id=<id> include_plan_config=1`.\n\n**Returns:** `{ status: \"success\", message: {...updatedRecord} }`."
       }
     },
     "/api/v2/menus/get": {
@@ -12470,6 +12474,101 @@
         "responses": {
           "200": {
             "description": "CSS rules updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/_synthetic/form_copy": {
+      "post": {
+        "operationId": "copyForm",
+        "summary": "Copy a form, every field and setting, under the same or a new name",
+        "description": "Makes the site's own copy of a form: the form's settings and every field, each column as the source has it. Writes live data.\n\n**Required:** `form_name`.\n\n**Use when:** a BD master form (listForms `form_id: null`) is to be changed: `copyForm {form_name}` makes the site's copy under the same name, which replaces the master on this site. To change the form of one membership plan only: `copyForm {form_name, new_form_name}`, then `updateMembershipPlan {subscription_id, signup_form: new_form_name}`. Then change the copy with `updateForm` and the form field tools.\n\n**Refused, nothing written:** a form listForms does not return; the same name when the site already has its own form of that name; a `new_form_name` that is already a form of this site or a BD master form. For a name taken by a site form, ask the user which one gets a different name: this copy (another `new_form_name`) or the existing form (`renameForm`, then `copyForm` again).\n\n**Returns:** `{ status, form: { form_id, form_name, form_title, copied_from, source }, fields, identical, differences? }`. `identical: true`: the copy was read back, and every column of the form and of each field equals the source.",
+        "tags": [
+          "Forms"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "form_name": {
+                    "type": "string",
+                    "description": "The form to copy, as listForms returns it: a BD master form or one of the site's own."
+                  },
+                  "new_form_name": {
+                    "type": "string",
+                    "description": "The copy's form_name (letters, digits, _ and - only). Omitted: the same name, the site's copy of a BD master form."
+                  },
+                  "form_title": {
+                    "type": "string",
+                    "description": "The copy's form_title. Omitted: the source's."
+                  }
+                },
+                "required": [
+                  "form_name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Copy a form, every field and setting, under the same or a new name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/_synthetic/form_rename": {
+      "post": {
+        "operationId": "renameForm",
+        "summary": "Rename one of the site's own forms",
+        "description": "Renames one of the site's own forms and its fields. Membership plans whose `signup_form` is this form keep it under the new name. Writes live data.\n\n**Required:** `form_name`, `new_form_name`.\n\n**Use when:** the user chose that an existing form gets a different name, so that a copy can take its name.\n\n**Refused, nothing written:** a BD master form; a `new_form_name` that is already a form of this site or a BD master form.\n\n**Returns:** `{ status, form: { form_id, form_name, renamed_from }, fields, plans_moved, note }`. A page or widget that names the form in a `[form=]` shortcode is not changed.",
+        "tags": [
+          "Forms"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "form_name": {
+                    "type": "string",
+                    "description": "The site form's current form_name."
+                  },
+                  "new_form_name": {
+                    "type": "string",
+                    "description": "Its new form_name (letters, digits, _ and - only)."
+                  }
+                },
+                "required": [
+                  "form_name",
+                  "new_form_name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Rename one of the site's own forms",
             "content": {
               "application/json": {
                 "schema": {
