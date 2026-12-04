@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.740] - 2026-12-04
+
+### Fixed
+
+- `getDesignSettings` block `hero.background`: says which settings draw the homepage hero overlay (`homepage_bg_overlay_color` at `homepage_bg_overlay_transparency`, printed as the hero's inset box-shadow, which also tints a gradient) and that the overlay is changed through them, never by writing `box-shadow` on `#first_container`. It gives the exact setting and single CSS rule for a gradient or a plain colour in place of the hero photo. A request for a gradient hero background wrote `background: linear-gradient(...)` and then `background-image: none` in one rule, which erased the gradient, and `box-shadow: none` in place of the overlay setting.
+
 ## [6.59.739] - 2026-12-04
 
 ### Fixed
