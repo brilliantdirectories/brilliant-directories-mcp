@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.731] - 2026-12-04
+
+### Changed
+
+- Design settings map (rev 2026-12-04.2): `header_logged_in_menu` states that both header lists are `ul.mini-nav` with `list-inline` and `nobmargin`, so a rule on those classes reaches both, while a class only the logged-out list has does not reach the member list; `custom_160` states that no result highlights its map pin; `streaming_info_display` names the Top Categories and Sub Level Categories sections that also read it.
+- Post type `enable_search_results_map`: no result in the list highlights its map pin, and no pin highlights its result.
+
 ## [6.59.730] - 2026-12-04
 
 ### Changed

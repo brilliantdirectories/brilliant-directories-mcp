@@ -5226,7 +5226,7 @@
                       "0",
                       "1"
                     ],
-                    "description": "Display Google Map option at top of search results pages. `1` = Yes, show the map pin icon (default on Member Listings). `0` = No. Requires the Google Maps site feature to be enabled for the map itself to load. Map View shows the map in place of the results, never beside them, and BD links no result to its map pin."
+                    "description": "Display Google Map option at top of search results pages. `1` = Yes, show the map pin icon (default on Member Listings). `0` = No. Requires the Google Maps site feature to be enabled for the map itself to load. Map View shows the map in place of the results, never beside them. No result in the list highlights its map pin, and no pin highlights its result."
                   },
                   "search_priority_flag": {
                     "type": "string",
