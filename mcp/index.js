@@ -6267,6 +6267,11 @@ function extractReservedOptIn(args) {
 // a single record — in `message: [...]` (array shape), so a single filter
 // path covers both tools.
 function applyReservedDataTypeFilter(body, args, toolName) {
+  if (toolName === "updatePostType") {
+    const rows = body && body.status === "success" ? (Array.isArray(body.message) ? body.message : [body.message]) : [];
+    for (const row of rows) if (row && typeof row === "object" && Number(row.data_type) === 10 && "data_filename" in row) row.data_filename = null;
+    return body;
+  }
   if (!POST_TYPE_READ_TOOLS.has(toolName)) return body;
   if (!body || body.status !== "success" || !Array.isArray(body.message)) return body;
   const reservedAllowed = extractReservedOptIn(args);

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.734] - 2026-12-04
+
+### Changed
+
+- Member Listings (data_type 10): the `updatePostType` write echo returns `data_filename` as null, as reads already did. Its stored `listing` is not the address of any page, and a reply on dev3 linked `/listing`. **Rule: Member Listings post type**, `listPostTypes` and `getPostType` name the address: `/<default_search_url>`, the site's Default Member Search URL setting (default `search_results`), and `/search_results` always opens it.
+
 ## [6.59.733] - 2026-12-04
 
 ### Changed
