@@ -895,7 +895,7 @@ Before reaching for a CSS/JS workaround on anything user-facing, check the resou
 
 **WebPage full-bleed layout - use `content_layout=1`, NOT CSS margin hacks.** BD pages default to a max-width container ("Normal Width"); individual sections stay inside. For a section spanning the full browser width (full-bleed background color band, hero-style image, viewport-wide photo strip), set **`content_layout=1`** ("Full Screen Page Width" in admin) on `createWebPage` / `updateWebPage`. Then write normal HTML in `content`, give each full-bleed section its own background via a scoped `content_css` rule (e.g. `.my-page .mission { background: #182e45; padding: 80px 30px; }`), and wrap the readable text inside each section in `<div class="container">` or a page-scoped `max-width` inner class. Copy stays centered, background goes edge-to-edge.
 
-NEVER fake full-bleed with `margin: 0 -9999px; padding: 0 9999px` or negative horizontal margins - breaks horizontal scroll, fights `overflow: hidden` parents, blocks future layout changes. BD anti-pattern. Default `content_layout=0` stays right for plain content pages.
+NEVER fake full-bleed with `margin: 0 -9999px; padding: 0 9999px` or negative horizontal margins - breaks horizontal scroll, fights `overflow: hidden` parents, blocks future layout changes. BD anti-pattern. A new `seo_type=content` page is created with `content_layout=1` (see `createWebPage`); an existing page keeps its value unless the user asks to change it.
 
 ### Rule: WebPage asset routing
 

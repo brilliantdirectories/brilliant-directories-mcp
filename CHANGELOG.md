@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.736] - 2026-12-04
+
+### Changed
+
+- `createWebPage` with `seo_type=content`: sends `content_layout=1` (Full Screen Page Width) unless the user asks for the normal width or a sidebar. Without a hero it leaves `h1` and `h2` empty and puts the page's `<h1>`/`<h2>` in `content`, unless the user asks for the page-level heading. With a hero, `h1`/`h2` stay in the fields. **Rule: WebPage full-bleed** no longer calls `content_layout=0` right for plain pages.
+- `createWebPage` / `updateWebPage` H1/H2 note: without a hero, a `.pagehead` block above `content` prints `h1`/`h2` (Bootstrap Theme - Static Web Page), so a heading in the fields and in `content` prints twice with or without a hero. The old note named the hero case only; recent page creates on three production sites set both and printed two H1s.
+
 ## [6.59.735] - 2026-12-04
 
 ### Changed
