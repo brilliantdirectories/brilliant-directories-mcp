@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.730] - 2026-12-04
+
+### Changed
+
+- Design settings map (rev 2026-12-04.1): `streaming_info_display` names how Card View draws the photo (the `::before` of `.pic`, not an img element), the parts inside `.pic-caption`, and that the Recent Members and Featured Members sections do not read it; `custom_160` and `custom_198` state that Map View replaces the results and that a post type's `search_results_start_view` overrides them; `grid_view_layout` states how Grid View restyles the List View markup and what Masonry does.
+- Post type `enable_search_results_map`: Map View shows the map in place of the results, never beside them, and BD links no result to its map pin.
+
 ## [6.59.729] - 2026-12-03
 
 ### Changed
