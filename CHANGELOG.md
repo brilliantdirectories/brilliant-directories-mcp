@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.735] - 2026-12-04
+
+### Changed
+
+- `replace` on `updatePostType`, `updateWidget`, `createWidget` (with `copy_of`) and `updateDesignSettings`: `field` may be left out, and the entry then changes the one field whose text holds `find`. When `find` is in several fields the call is refused naming them; when it is in none, refused naming the fields searched; when it resolves to a field the call also sends whole, refused as "not both". `updateWebPage` already took entries with no field.
+- The hosted Worker's deploy runs source parity first (wrangler `[build]`), so `npx wrangler deploy` stops when a text is in only one of the npm and Worker files.
+
 ## [6.59.734] - 2026-12-04
 
 ### Changed

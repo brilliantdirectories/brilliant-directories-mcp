@@ -5283,7 +5283,7 @@
                   },
                   "replace": {
                     "type": "array",
-                    "description": "Change part of a code field: [{field, find, with}]. When less than half of a field changes, send replace entries, each find copied exactly from the field as read: a whole field sent back is written out in full, every unchanged line included. If find occurs more than once, add nth (1 = first) or all:true. All or nothing; returns an undo.",
+                    "description": "Change part of a code field: [{field, find, with}]. Leave out field to change the one field that holds find. When less than half of a field changes, send replace entries, each find copied exactly from the field as read: a whole field sent back is written out in full, every unchanged line included. If find occurs more than once, add nth (1 = first) or all:true. All or nothing; returns an undo.",
                     "items": {
                       "type": "object",
                       "properties": {
@@ -5315,7 +5315,6 @@
                         }
                       },
                       "required": [
-                        "field",
                         "find",
                         "with"
                       ]
@@ -5725,7 +5724,7 @@
                   },
                   "replace": {
                     "type": "array",
-                    "description": "With copy_of: change part of the copied code: [{field, find, with}]. If find occurs more than once, add nth (1 = first) or all:true.",
+                    "description": "With copy_of: change part of the copied code: [{field, find, with}]. Leave out field to change the one field that holds find. If find occurs more than once, add nth (1 = first) or all:true.",
                     "items": {
                       "type": "object",
                       "properties": {
@@ -5752,7 +5751,6 @@
                         }
                       },
                       "required": [
-                        "field",
                         "find",
                         "with"
                       ]
@@ -5830,7 +5828,7 @@
                   },
                   "replace": {
                     "type": "array",
-                    "description": "Change part of a code field: [{field, find, with}]. When less than half of a field changes, send replace entries, each find copied exactly from the field as read: a whole field sent back is written out in full, every unchanged line included. If find occurs more than once, add nth (1 = first) or all:true. All or nothing; returns an undo.",
+                    "description": "Change part of a code field: [{field, find, with}]. Leave out field to change the one field that holds find. When less than half of a field changes, send replace entries, each find copied exactly from the field as read: a whole field sent back is written out in full, every unchanged line included. If find occurs more than once, add nth (1 = first) or all:true. All or nothing; returns an undo.",
                     "items": {
                       "type": "object",
                       "properties": {
@@ -5857,7 +5855,6 @@
                         }
                       },
                       "required": [
-                        "field",
                         "find",
                         "with"
                       ]
@@ -10008,7 +10005,7 @@
                   },
                   "replace": {
                     "type": "array",
-                    "description": "Change part of website_css, website_head or website_footer: [{field, find, with}]. When less than half of a field changes, send replace entries, each find copied exactly from the field as read: a whole field sent back is written out in full, every unchanged line included. If find occurs more than once, add nth (1 = first) or all:true. All or nothing; returns an undo.",
+                    "description": "Change part of website_css, website_head or website_footer: [{field, find, with}]. Leave out field to change the one field that holds find. When less than half of a field changes, send replace entries, each find copied exactly from the field as read: a whole field sent back is written out in full, every unchanged line included. If find occurs more than once, add nth (1 = first) or all:true. All or nothing; returns an undo.",
                     "items": {
                       "type": "object",
                       "properties": {
@@ -10035,7 +10032,6 @@
                         }
                       },
                       "required": [
-                        "field",
                         "find",
                         "with"
                       ]

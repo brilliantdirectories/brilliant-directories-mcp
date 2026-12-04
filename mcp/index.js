@@ -3058,7 +3058,8 @@ function dsfRuleAt(css, p) {
   const start = Math.max(css.lastIndexOf("}", open), css.lastIndexOf("{", open - 1)) + 1;
   return css.slice(start, end + 1).replace(/\s+/g, " ").trim().slice(0, 600);
 }
-function dsfReplacePlan(row, list, fields = DSF_REPLACE_FIELDS) {
+// An entry with no field is for the one field whose text holds its find. `sent` is what the call also sends whole.
+function dsfReplacePlan(row, list, fields = DSF_REPLACE_FIELDS, sent) {
   const problems = [];
   if (!Array.isArray(list) || !list.length || list.length > 20) return { problems: ["replace takes 1 to 20 entries: [{field, find, with, nth?, all?}]."] };
   const orig = {};
@@ -3069,6 +3070,12 @@ function dsfReplacePlan(row, list, fields = DSF_REPLACE_FIELDS) {
     const at = `replace entry ${i + 1}`;
     let e = e0;
     if (!e || typeof e !== "object" || Array.isArray(e)) return problems.push(`${at}: send {field, find, with}.`);
+    if (e.field === undefined && typeof e.find === "string" && e.find) {
+      const hit = fields.filter((f) => String(f in cur ? cur[f] : row[f] === null || row[f] === undefined ? "" : row[f]).includes(e.find));
+      if (hit.length !== 1) return problems.push(hit.length ? `${at}: find is in ${hit.join(" and ")}: add field.` : `${at}: find is in none of ${fields.join(", ")}: copy it exactly from the field as read.`);
+      if (sent && typeof sent === "object" && Object.prototype.hasOwnProperty.call(sent, hit[0])) return problems.push(`${hit[0]}: send the whole field or replace entries for it, not both.`);
+      e = e0 = Object.assign({ field: hit[0] }, e0);
+    }
     if (!fields.includes(e.field)) return problems.push(`${at}: field is ${fields.join(" or ")}.`);
     if (typeof e.find !== "string" || !e.find) return problems.push(`${at}: find is the exact text to change, not empty.`);
     if (typeof e.with !== "string") return problems.push(`${at}: with is a string ("" deletes).`);
@@ -3194,7 +3201,7 @@ async function postTypeReplacePrepare(config, args) {
   try { r = await makeRequest(config, "GET", `/api/v2/data_categories/get/${id}`, null, null); } catch { r = null; }
   const row = r && r.status === 200 && r.body && r.body.status === "success" ? (Array.isArray(r.body.message) ? r.body.message[0] : r.body.message) : null;
   if (!row || typeof row !== "object" || !row.data_id) return { problems: [`Post type ${id} could not be read; replace needs the stored code.`] };
-  const plan = dsfReplacePlan(row, args.replace, POST_TYPE_CODE_BUNDLE);
+  const plan = dsfReplacePlan(row, args.replace, POST_TYPE_CODE_BUNDLE, args);
   if (plan.problems) return plan;
   delete args.replace;
   Object.assign(args, plan.fields);
@@ -3708,7 +3715,7 @@ function wcWhole(args) {
 function wcPlan(master, name, list, args) {
   const whole = wcWhole(args);
   const hasList = Array.isArray(list) && list.length > 0;
-  const plan = hasList || !Object.keys(whole).length ? dsfReplacePlan(master, list) : { fields: {}, replaced: undefined };
+  const plan = hasList || !Object.keys(whole).length ? dsfReplacePlan(master, list, undefined, args) : { fields: {}, replaced: undefined };
   if (plan.problems) return plan;
   const fields = {};
   for (const f of WC_COPY) if (master[f] !== null && master[f] !== undefined && master[f] !== "") fields[f] = String(master[f]);
@@ -3822,7 +3829,7 @@ async function widgetReplacePrepare(config, args) {
   if (!row || typeof row !== "object" || !row.widget_id) return { problems: [`Widget ${id} could not be read; replace needs the stored widget.`] };
   if (udsYes(row.is_default)) return { problems: [`Widget ${id} is a BD default, not a site widget.`] };
   if (String(row.widget_name || "").trim().toLowerCase() === WC_CAS.toLowerCase()) return { problems: [WC_CAS_SAY] };
-  const plan = dsfReplacePlan(row, args.replace);
+  const plan = dsfReplacePlan(row, args.replace, undefined, args);
   if (plan.problems) return plan;
   delete args.replace;
   Object.assign(args, plan.fields);
@@ -5131,9 +5138,9 @@ async function udsReplacePrepare(config, args) {
   const names = Array.isArray(list) ? Array.from(new Set(list.map((e) => (e && typeof e === "object" ? e.field : null)).filter((f) => UDS_CODE_FIELDS.includes(f)))) : [];
   const both = names.filter((n) => settings && Object.prototype.hasOwnProperty.call(settings, n));
   if (both.length) return { problems: both.map((n) => ({ name: n, problem: "Send the whole value in settings or replace entries, not both." })) };
-  const c = await udsContext(config, names.length ? names : UDS_CODE_FIELDS);
+  const c = await udsContext(config, names.length && list.every((e) => e && e.field) ? names : UDS_CODE_FIELDS);
   if (c.error) return { error: c.error };
-  const plan = dsfReplacePlan(c.cur, list, UDS_CODE_FIELDS);
+  const plan = dsfReplacePlan(c.cur, list, UDS_CODE_FIELDS, settings);
   if (plan.problems) return { problems: plan.problems.map((p) => ({ name: "replace", problem: p })) };
   const out = Object.assign({}, args, { settings: Object.assign({}, settings || {}, plan.fields) });
   delete out.replace;
