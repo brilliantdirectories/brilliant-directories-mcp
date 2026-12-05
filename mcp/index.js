@@ -3300,7 +3300,7 @@ async function formFieldOnDefaultForm(config, args) {
   const rows = r && r.status === 200 && r.body && Array.isArray(r.body.message) ? r.body.message : [];
   const mine = rows.filter((x) => x && x.form_name === name);
   if (!mine.length || mine.some((x) => x.form_id)) return null;
-  return `Not saved: ${name} is BD's default form on this site (form_id is null). A field added to a default form replaces BD's fields in lists and emails and does not appear on the form itself. copyForm {form_name: "${name}"} makes the site's own copy, every field and setting, under the same name; to change one membership plan's form only, copyForm with new_form_name, then updateMembershipPlan signup_form. Then createFormField works on the copy.`;
+  return `Not saved: ${name} is BD's default form on this site (form_id is null). A field added to a default form replaces BD's fields in lists and emails and does not appear on the form itself. copyForm {form_name: "${name}", add_fields: [this field, with after_field]} makes the site's own copy, every field and setting, under the same name, with this field in place, in one call; to change one membership plan's form only, copyForm with new_form_name and the same add_fields, then updateMembershipPlan signup_form.`;
 }
 
 // A guard that rewrote a replaced field (sanitising, class fixes) makes the planned undo stale: undo then covers what

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.755] - 2026-12-04
+
+### Changed
+- `createFormField` on a BD default form: the refusal gives the one call that makes the site's copy with the field in place (`copyForm` with `add_fields`).
+
 ## [6.59.754] - 2026-12-04
 
 ### Changed
