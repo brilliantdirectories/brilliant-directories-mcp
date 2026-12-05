@@ -8668,7 +8668,7 @@ async function _formAddFields(config, list, fields, src) {
     } else {
       const name = typeof a === "string" ? a.trim() : "";
       const hits = name ? seq.map((s, x) => ((s.src || s.add).field_name === name ? x : -1)).filter((x) => x > -1) : [];
-      if (hits.length !== 1) return { error: `add_fields[${i}].after_field ${JSON.stringify(a ?? null)}: ${hits.length ? "more than one field" : "no field"} of "${src}" or of the entries before it has that field_name. Send 0 (first), a number up to ${fields.length} (the source's Nth field), or a field_name named once.` };
+      if (hits.length !== 1) return { error: `add_fields[${i}].after_field ${JSON.stringify(a ?? null)}: ${hits.length ? "more than one field" : "no field"} of "${src}" or of the entries before it has that field_name. The fields of "${src}", numbered: ${fields.map((s, k) => `${k + 1} ${s.field_name || "(no field_name)"}`).join(", ")}. Send this same call again with after_field set to one of those numbers (0 = first) or names.` };
       at = hits[0];
     }
     let x = at + 1;

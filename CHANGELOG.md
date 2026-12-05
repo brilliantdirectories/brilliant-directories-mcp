@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.753] - 2026-12-04
+
+### Changed
+- `copyForm`: an `add_fields` entry whose `after_field` names no field of the source is refused with the source's fields, numbered, so the next call can name a real one.
+
 ## [6.59.752] - 2026-12-04
 
 ### Changed
