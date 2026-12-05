@@ -3297,7 +3297,8 @@ async function formFieldOnDefaultForm(config, args) {
   if (!name) return null;
   let r = null;
   try { r = await makeRequest(config, "GET", `/api/v2/form/get?property=form_name&property_value=${encodeURIComponent(name)}&limit=10`, null, null); } catch { r = null; }
-  const rows = r && r.status === 200 && r.body && Array.isArray(r.body.message) ? r.body.message : [];
+  if (!r || r.status !== 200 || !r.body || typeof r.body !== "object") return `Not saved: the form ${name} could not be read (${r ? "HTTP " + r.status : "no answer"}), so it is unknown whether it is BD's default form. Send this same call again.`;
+  const rows = Array.isArray(r.body.message) ? r.body.message : [];
   const mine = rows.filter((x) => x && x.form_name === name);
   if (!mine.length || mine.some((x) => x.form_id)) return null;
   return `Not saved: ${name} is BD's default form on this site (form_id is null). A field added to a default form replaces BD's fields in lists and emails and does not appear on the form itself. copyForm {form_name: "${name}", add_fields: [this field, with after_field]} makes the site's own copy, every field and setting, under the same name, with this field in place, in one call; to change one membership plan's form only, copyForm with new_form_name and the same add_fields, then updateMembershipPlan signup_form.`;

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.756] - 2026-12-04
+
+### Fixed
+- `createFormField`: when the form cannot be read to check whether it is BD's default form, the call is refused and nothing is written; before, the field was written, which breaks a default form.
+
 ## [6.59.755] - 2026-12-04
 
 ### Changed
