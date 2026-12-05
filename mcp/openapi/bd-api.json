@@ -12489,7 +12489,7 @@
       "post": {
         "operationId": "copyForm",
         "summary": "Copy a form, every field and setting, under the same or a new name",
-        "description": "Makes the site's own copy of a form: the form's settings and every field, each column as the source has it. Writes live data.\n\n**Required:** `form_name`.\n\n**Use when:** a BD master form (listForms `form_id: null`) is to be changed: `copyForm {form_name}` makes the site's copy under the same name, which replaces the master on this site. To change the form of one membership plan only: `copyForm {form_name, new_form_name}`, then `updateMembershipPlan {subscription_id, signup_form: new_form_name}`. New fields go in the same call with `add_fields`, each at its place and saved with every column sent in it. A field the copy took from the source is changed with `updateFormField` and the `field_id` this call returns.\n\n**Refused, nothing written:** a form listForms does not return; the same name when the site already has its own form of that name; a `new_form_name` that is already a form of this site or a BD master form. The call checks the names itself: no listForms is needed before it. For a name taken by a site form, ask the user which one gets a different name: this copy (another `new_form_name`) or the existing form (`renameForm`, then `copyForm` again).\n\n**Returns:** `{ status, form: { form_id, form_name, form_title, copied_from, source, _admin_edit_url }, fields: [{ field_id, field_order, field_type, field_name, field_text }], identical, differences? }`. `field_text` is cut to 80 characters. A field from `add_fields` comes with `added: true` and every column as saved. `identical: true`: the copy was read back, and every column of the form and of each field equals the source, and each added field holds what was sent.",
+        "description": "Makes the site's own copy of a form: the form's settings and every field, each column as the source has it. Writes live data.\n\n**Required:** `form_name`.\n\n**Use when:** a BD master form (listForms `form_id: null`) is to be changed: `copyForm {form_name}` makes the site's copy under the same name, which replaces the master on this site. To change the form of one membership plan only: `copyForm {form_name, new_form_name}`, then `updateMembershipPlan {subscription_id, signup_form: new_form_name}`. In the same call, `add_fields` adds fields, each at its place and saved with every column sent in it; `remove_fields` leaves source fields out; `change_fields` saves source fields with other values. A form with only some of the source's fields, such as name and email from contact_form, is one copyForm with `new_form_name` and `remove_fields`.\n\n**Refused, nothing written:** a form listForms does not return; the same name when the site already has its own form of that name; a `new_form_name` that is already a form of this site or a BD master form. The call checks the names itself: no listForms is needed before it. For a name taken by a site form, ask the user which one gets a different name: this copy (another `new_form_name`) or the existing form (`renameForm`, then `copyForm` again).\n\n**Returns:** `{ status, form: { form_id, form_name, form_title, copied_from, source, _admin_edit_url }, fields: [{ field_id, field_order, field_type, field_name, field_text }], identical, differences? }`. `field_text` is cut to 80 characters. A field from `add_fields` comes with `added: true`, one from `change_fields` with `changed: true`, each with every column as saved; `removed` lists the fields left out. `identical: true`: the copy was read back, and every column of the form and of each field equals the source, and each added or changed field holds what was sent.",
         "tags": [
           "Forms"
         ],
@@ -12658,6 +12658,42 @@
                         "field_type"
                       ]
                     }
+                  },
+                  "remove_fields": {
+                    "type": "array",
+                    "description": "Fields of the source the copy leaves out, each by field_name or by number (N = the source's Nth field in field_order).",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ]
+                    }
+                  },
+                  "change_fields": {
+                    "type": "array",
+                    "description": "Fields of the source the copy saves with other values: `field` names the field as remove_fields does, and each other key is a column add_fields takes, saved in place of the source's.",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "field": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "field"
+                      ]
+                    }
                   }
                 },
                 "required": [
@@ -12670,6 +12706,171 @@
         "responses": {
           "200": {
             "description": "Copy a form, every field and setting, under the same or a new name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/_synthetic/menu_copy": {
+      "post": {
+        "operationId": "copyMenu",
+        "summary": "Copy a menu, every item and its nesting, under the same or a new name",
+        "description": "Makes the site's own copy of a menu: the menu's columns and every item with its nesting, each column as the source has it. Writes live data.\n\n**Required:** `menu_name`.\n\n**Use when:** a BD default menu (listMenus `menu_id: null`) is to be changed: `copyMenu {menu_name}` makes the site's copy under the same name, which replaces the default on this site, and the change goes in the same call. `copyMenu {menu_name, new_menu_name}` makes a second menu. In the same call, `add_items` adds items, `remove_items` leaves items out, each with its sub-items, and `change_items` saves items with other values. An item is named by its number in the source (each parent before its sub-items, 1 = first) or by its menu_name when one item has it; a refusal lists the items numbered.\n\n**Refused, nothing written:** a menu listMenus does not return; the same name when the site already has its own menu of that name; a `new_menu_name` that is already a menu of this site or a BD default menu. The call checks the names and reads the items itself: no listMenus or listMenuItems is needed before it.\n\n**Returns:** `{ status, menu: { menu_id, menu_name, menu_title, copied_from, source }, items: [{ menu_item_id, master_id, menu_order, menu_name, menu_link }], removed?, identical, differences? }`. An item from `add_items` comes with `added: true`, one from `change_items` with `changed: true`, each with the columns sent. `identical: true`: the copy was read back, and every column of the menu and of each item, and each item's parent, is as written.",
+        "tags": [
+          "Menus"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "menu_name": {
+                    "type": "string",
+                    "description": "The menu to copy, as listMenus returns it: a BD default menu or one of the site's own."
+                  },
+                  "new_menu_name": {
+                    "type": "string",
+                    "description": "The copy's menu_name (letters, digits, _ and - only, up to 35 characters). Omitted: the same name, the site's copy of a BD default menu."
+                  },
+                  "menu_title": {
+                    "type": "string",
+                    "description": "The copy's menu_title. Omitted: the source's."
+                  },
+                  "add_items": {
+                    "type": "array",
+                    "description": "Items the copy gets besides the source's. `parent` (an item of the source): the item becomes its last sub-item. `after_item`: right after that item and its sub-items, at its level. Neither: the last top-level item.",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "after_item": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "parent": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "menu_name": {
+                          "type": "string",
+                          "description": "The item's text. Supports `[widget=Name]` shortcodes."
+                        },
+                        "menu_link": {
+                          "type": "string",
+                          "description": "URL or path."
+                        },
+                        "menu_target": {
+                          "type": "string"
+                        },
+                        "menu_class": {
+                          "type": "string"
+                        },
+                        "menu_icon": {
+                          "type": "string"
+                        },
+                        "menu_active": {
+                          "type": "integer",
+                          "enum": [
+                            0,
+                            1
+                          ]
+                        }
+                      },
+                      "required": [
+                        "menu_name"
+                      ]
+                    }
+                  },
+                  "remove_items": {
+                    "type": "array",
+                    "description": "Items of the source the copy leaves out, each by number or menu_name; an item's sub-items go with it.",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ]
+                    }
+                  },
+                  "change_items": {
+                    "type": "array",
+                    "description": "Items of the source the copy saves with other values: `item` names the item as remove_items does, and each other key is a column saved in place of the source's.",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "item": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "menu_name": {
+                          "type": "string",
+                          "description": "The item's text. Supports `[widget=Name]` shortcodes."
+                        },
+                        "menu_link": {
+                          "type": "string",
+                          "description": "URL or path."
+                        },
+                        "menu_target": {
+                          "type": "string"
+                        },
+                        "menu_class": {
+                          "type": "string"
+                        },
+                        "menu_icon": {
+                          "type": "string"
+                        },
+                        "menu_active": {
+                          "type": "integer",
+                          "enum": [
+                            0,
+                            1
+                          ]
+                        }
+                      },
+                      "required": [
+                        "item"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "menu_name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Copy a menu, every item and its nesting, under the same or a new name",
             "content": {
               "application/json": {
                 "schema": {

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.757] - 2026-12-04
+
+### Added
+- `copyForm`: `remove_fields` leaves fields of the source out of the copy and `change_fields` saves source fields with other values, in the same call, so a form with some of a master form's fields (name and email from `contact_form`) is one call. Each field is named by `field_name` or number; the reply returns changed fields in full with `changed: true` and lists `removed`.
+- `copyMenu`: the site's own copy of a menu, every item with its nesting, under the same name (replacing BD's default menu on this site) or a new one, with `add_items`, `remove_items` and `change_items` in the same call; read back and compared. A BD default menu is copied on sites whose BD version returns `default_menu_id` and `default_menu_item_id`; on older versions the call is refused and nothing is written.
+
+### Changed
+- Find-text hits in a BD default menu name the `copyMenu` call that changes them, in place of "admin only".
+
 ## [6.59.756] - 2026-12-04
 
 ### Fixed

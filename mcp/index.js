@@ -2320,7 +2320,7 @@ const DSF_MAX_HITS = 10;
 const DSF_ALL_SAY = " (several occurrences: add nth from the hit, or all:true for every one)";
 const DSF_MAX_WIDGETS = 20;
 const DSF_MAX_PAGES = 5;
-const DSF_HINT = "No editable text matched. Member, post and category text: their own tools. Section titles, buttons: that section's block. BD text labels (Search Now) and BD's default footer menu: admin only. A look the owner describes in their own words (a ring, a circle, a glow, a box): find the CSS properties that draw it, one or several: border outline box-shadow border-radius background.";
+const DSF_HINT = "No editable text matched. Member, post and category text: their own tools. Section titles, buttons: that section's block. BD text labels (Search Now): admin only. A look the owner describes in their own words (a ring, a circle, a glow, a box): find the CSS properties that draw it, one or several: border outline box-shadow border-radius background.";
 const DSF_SLIDE_76 = "As the hero image it shows when custom_77 = 1, the hero type is not Blank or a map, and the slideshow is off, set to 0, or set to 2 on phones (2 means desktop only).";
 const DSF_SLIDE_76_OFF = "As the hero image it shows when custom_77 = 1 and the hero type is not Blank or a map (the slideshow add-on is off).";
 const DSF_SLIDE_76_ON = "As the hero image it shows when custom_77 = 1, the hero type is not Blank or a map, and custom_78 is 0 (or 2, on phones).";
@@ -2811,7 +2811,7 @@ async function dsfFind(ds, got, text, key, get) {
     searched.push("the home WebPage");
   }
   const menus = new Map();
-  if (mn && mn.status === 200 && mn.body && Array.isArray(mn.body.message)) for (const x of mn.body.message) if (x.menu_id !== null && x.menu_id !== undefined) menus.set(String(x.menu_id), x.menu_name);
+  if (mn && mn.status === 200 && mn.body && Array.isArray(mn.body.message)) for (const x of mn.body.message) { const id = x.menu_id ?? x.default_menu_id; if (id !== null && id !== undefined) menus.set(String(id), x.menu_name); }
   if (mi && mi.status === 200 && mi.body && Array.isArray(mi.body.message)) {
     for (const x of mi.body.message) {
       const base = { menu_item_id: x.menu_item_id === null || x.menu_item_id === undefined ? null : Number(x.menu_item_id), menu: menus.get(String(x.menu_id)) || null, label: String(x.menu_name || "") };
@@ -2979,7 +2979,7 @@ function dsfEditLine(hits) {
   if (hits.some((h) => h.page && h.field !== "content")) say.push("home page CSS, head, title: getWebPage include_code=1, then updateWebPage with the whole field");
   const m = hits.filter((h) => h.menu_item_id !== undefined);
   if (m.some((h) => h.menu_item_id !== null)) say.push("menu item: updateMenuItem {menu_item_id, menu_name or menu_link}");
-  if (m.some((h) => h.menu_item_id === null)) say.push("menu_item_id null: BD's default menu, admin only");
+  if (m.some((h) => h.menu_item_id === null)) say.push("menu_item_id null: BD's default menu: copyMenu {menu_name: its menu, change_items: [{item: its menu_name, menu_name or menu_link}]} makes this site's own copy with the change");
   return say.join("; ");
 }
 
@@ -8633,12 +8633,12 @@ function _formCopyBody(row, set) {
 function _formCopyDiff(src, copy, titleSet, seq) {
   const out = [];
   const same = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
-  const added = seq.some((s) => s.add);
+  const added = seq.length !== src.fields.length || seq.some((s) => s.add);
   for (const k of Object.keys(src.form)) if (!FORM_COPY_SKIP.includes(k) && !(titleSet && k === "form_title") && !same(src.form[k], copy.form[k])) out.push(`form ${k}`);
   if (seq.length !== copy.fields.length) out.push(`${seq.length} fields written, ${copy.fields.length} in the copy`);
   seq.forEach((s, i) => {
     const c = copy.fields[i] || {};
-    if (s.src) { for (const k of Object.keys(s.src)) if (!FORM_COPY_SKIP.includes(k) && !(added && k === "field_order") && !same(s.src[k], c[k])) out.push(`field ${i + 1} (${s.src.field_name || s.src.field_type}) ${k}`); }
+    if (s.src) { for (const k of Object.keys(s.src)) if (!FORM_COPY_SKIP.includes(k) && !(added && k === "field_order") && !(s.set && k in s.set ? String(s.set[k]) === String(c[k] ?? "") : same(s.src[k], c[k]))) out.push(`field ${i + 1} (${s.src.field_name || s.src.field_type}) ${k}`); }
     else { for (const [k, v] of Object.entries(s.add)) if (String(v) !== String(c[k] ?? "")) out.push(`added field ${i + 1} (${s.add.field_name || s.add.field_type}) ${k}`); }
   });
   return out;
@@ -8648,9 +8648,34 @@ function _formCopyDiff(src, copy, titleSet, seq) {
 // { seq, added } or { error }. after_field: a number (0 = first, N = after the source's Nth field) or the field_name of a source
 // field or of an earlier entry, the entry going after its anchor and the entries already placed right after it; left out or
 // empty on any entry but the first: right after the entry before it.
-async function _formAddFields(config, list, fields, src) {
+async function _formAddFields(config, list, fields, src, removeList, changeList) {
   const seq = fields.map((f) => ({ src: f }));
-  if (list === undefined) return { seq, added: 0 };
+  const named = () => `The fields of "${src}", numbered: ${fields.map((s, k) => `${k + 1} ${s.field_name || "(no field_name)"}`).join(", ")}.`;
+  const ref = (r) => {
+    if (typeof r === "number" || (typeof r === "string" && /^\d+$/.test(r.trim()))) { const n = Number(r); return n >= 1 && n <= fields.length ? n - 1 : -1; }
+    const hits = typeof r === "string" && r.trim() ? fields.map((f, k) => (f.field_name === r.trim() ? k : -1)).filter((k) => k > -1) : [];
+    return hits.length === 1 ? hits[0] : -1;
+  };
+  if (removeList !== undefined && !Array.isArray(removeList)) return { error: "remove_fields takes a list of field_names or numbers of the source's fields." };
+  if (changeList !== undefined && !Array.isArray(changeList)) return { error: "change_fields takes a list of entries, each with field (a field_name or number of the source's fields) and the columns to change." };
+  const gone = new Set();
+  for (const [i, r] of (removeList || []).entries()) {
+    const k = ref(r);
+    if (k < 0) return { error: `remove_fields[${i}] ${JSON.stringify(r)} names no one field of "${src}". ${named()} Send this same call again with those numbers or names.` };
+    gone.add(k);
+  }
+  for (const [i, raw] of (changeList || []).entries()) {
+    const k = raw && typeof raw === "object" ? ref(raw.field) : -1;
+    if (k < 0) return { error: `change_fields[${i}].field ${JSON.stringify(raw && raw.field)} names no one field of "${src}". ${named()} Send this same call again with those numbers or names.` };
+    if (gone.has(k)) return { error: `change_fields[${i}] changes field ${k + 1}, which remove_fields leaves out.` };
+    const set = {};
+    for (const [c, v] of Object.entries(raw)) if (!["field", "form_name", "field_id", "field_order", "revision_timestamp"].includes(c) && v !== null && v !== undefined) set[c] = typeof v === "object" ? JSON.stringify(v) : String(v);
+    const merged = Object.assign({}, fields[k], set);
+    const why = validateFieldType("createFormField", merged) || validateHiddenFieldRequirements("createFormField", merged) || validateBinaryFlags("createFormField", merged);
+    if (why) return { error: `change_fields[${i}]: ${why}` };
+    seq[k].set = Object.assign(seq[k].set || {}, set);
+  }
+  if (list === undefined) return { seq: seq.filter((s, k) => !gone.has(k)), added: 0, renumber: gone.size > 0 };
   if (!Array.isArray(list) || list.length > 50) return { error: "add_fields takes a list of up to 50 fields." };
   let prev = null;
   for (const [i, raw] of list.entries()) {
@@ -8677,7 +8702,7 @@ async function _formAddFields(config, list, fields, src) {
     seq.splice(x, 0, { add: f });
     prev = f;
   }
-  return { seq, added: list.length };
+  return { seq: seq.filter((s) => !s.src || !gone.has(fields.indexOf(s.src))), added: list.length, renumber: true };
 }
 
 // Synthetic tool: copyForm — the site's copy of a form, every column of the form and of each field, under the same or a new name.
@@ -8695,7 +8720,7 @@ async function copyForm(config, args) {
   const source = site.form ? site : master;
   if (!source.form) return fail(`"${src}" is not a form listForms returns.`);
   if (dst === src && site.form) return fail(`"${src}" is already this site's own form (form_id ${site.form.form_id}). Change it with updateForm and the form field tools, or send new_form_name to make a second form from it.`);
-  const plan = await _formAddFields(config, args.add_fields, source.fields, src);
+  const plan = await _formAddFields(config, args.add_fields, source.fields, src, args.remove_fields, args.change_fields);
   if (plan.error) return fail(plan.error);
   const seq = plan.seq;
   if (dst !== src) {
@@ -8711,8 +8736,8 @@ async function copyForm(config, args) {
   if (!rec || !rec.form_id) return fail(`The form was not created (${(fr && typeof fr.message === "string" && fr.message) || "no answer"}).`);
   const failed = [];
   for (const [i, s] of seq.entries()) {
-    const order = plan.added ? { field_order: String(i + 1) } : {};
-    const b = await _formWrite(config, "POST", "/api/v2/form_fields/create", s.src ? _formCopyBody(s.src, Object.assign({ form_name: dst }, order)) : Object.assign({}, s.add, { form_name: dst }, order));
+    const order = plan.renumber ? { field_order: String(i + 1) } : {};
+    const b = await _formWrite(config, "POST", "/api/v2/form_fields/create", s.src ? _formCopyBody(s.src, Object.assign({ form_name: dst }, s.set || {}, order)) : Object.assign({}, s.add, { form_name: dst }, order));
     if (s.add) s.add.field_order = String(i + 1);
     if (!b || b.status !== "success") failed.push(`${s.src ? "field" : "added field"} ${(s.src || s.add).field_name || (s.src || s.add).field_type} (place ${i + 1})`);
   }
@@ -8720,8 +8745,9 @@ async function copyForm(config, args) {
   const out = {
     status: failed.length ? "partial" : "success",
     form: { form_id: Number(rec.form_id), form_name: dst, form_title: title || source.form.form_title, copied_from: src, source: site.form ? "site form" : "BD master form" },
-    fields: copy.fields ? copy.fields.map((f) => (seq[Number(f.field_order) - 1]?.add ? Object.assign(Object.fromEntries(Object.entries(f).filter(([k, v]) => v !== null && !["form_name", "revision_timestamp", "tablesExists", "is_default"].includes(k))), { field_id: Number(f.field_id), field_order: Number(f.field_order), added: true }) : { field_id: Number(f.field_id), field_order: Number(f.field_order), field_type: f.field_type, field_name: f.field_name, field_text: String(f.field_text ?? "").slice(0, 80) })) : null,
+    fields: copy.fields ? copy.fields.map((f, i) => (seq[i] && (seq[i].add || seq[i].set) ? Object.assign(Object.fromEntries(Object.entries(f).filter(([k, v]) => v !== null && !["form_name", "revision_timestamp", "tablesExists", "is_default"].includes(k))), { field_id: Number(f.field_id), field_order: Number(f.field_order) }, seq[i].add ? { added: true } : { changed: true }) : { field_id: Number(f.field_id), field_order: Number(f.field_order), field_type: f.field_type, field_name: f.field_name, field_text: String(f.field_text ?? "").slice(0, 80) })) : null,
   };
+  if (seq.length < source.fields.length + plan.added) out.removed = source.fields.filter((f) => !seq.some((s) => s.src === f)).map((f) => f.field_name || f.field_type);
   if (copy.error || !copy.form) out.message = "The copy was written but could not be read back.";
   else { const d = _formCopyDiff(source, copy, !!title, seq); out.identical = d.length === 0; if (d.length) out.differences = d; }
   if (failed.length) out.failed = failed;
@@ -8760,6 +8786,183 @@ async function renameForm(config, args) {
   }
   const out = { status: failed.length ? "partial" : "success", form: { form_id: Number(cur.form.form_id), form_name: to, renamed_from: from }, fields: cur.fields.length, plans_moved: plans.map(Number), note: `A page or widget that names the form in a [form=${from}] shortcode is not changed.` };
   if (failed.length) out.failed = failed;
+  return out;
+}
+
+const MENU_COPY_SKIP = ["tablesExists", "menu_id", "menu_item_id", "master_id", "menu_order", "revision_timestamp", "is_default", "default_menu_id", "default_menu_item_id"];
+const MENU_NAME_RE = /^[A-Za-z0-9_-]{1,35}$/;
+
+function _menuCols(row) {
+  const b = {};
+  for (const [k, v] of Object.entries(row)) if (!MENU_COPY_SKIP.includes(k) && v !== null && v !== undefined) b[k] = typeof v === "object" ? JSON.stringify(v) : String(v);
+  return b;
+}
+
+// One menu and its items in the order BD's admin copy walks them: each parent before its children, an item under a parent the
+// menu lacks left out as BD leaves it out. A BD default menu's ids read null; default_menu_id and default_menu_item_id name them.
+// { menu, items: [{ row, parent }] } (parent: index in items, -1 = top level), { menu: null } or { error }.
+async function _menuWithItems(config, name, isDefault) {
+  const read = async (path, col, val, limit) => {
+    const b = _sbBody(await makeRequest(config, "GET", path, { property: [col, "is_default"], property_value: [val, isDefault ? "true" : "false"], property_operator: ["=", "="], limit }, null));
+    if (b && b.status === "error" && / not found$/.test(String(b.message))) return [];
+    return b && b.status === "success" && Array.isArray(b.message) && !(Number(b.total) > b.message.length) ? b.message : null;
+  };
+  const menus = await read("/api/v2/menus/get", "menu_name", name, 10);
+  if (!menus) return { error: `could not read the menu "${name}"` };
+  const menu = menus.find((r) => r && r.menu_name === name) || null;
+  if (!menu) return { menu: null };
+  const id = isDefault ? menu.default_menu_id : menu.menu_id;
+  const idCol = isDefault ? "default_menu_item_id" : "menu_item_id";
+  const old = `this site's BD version reads BD's default menu "${name}" without its ids, so it cannot be copied through the API yet`;
+  if (!id) return { error: old };
+  const rows = await read("/api/v2/menu_items/get", "menu_id", String(id), 250);
+  if (!rows) return { error: `could not read the items of "${name}" (up to 250)` };
+  const kids = new Map();
+  for (const r of rows) {
+    if (!r || String(r.menu_id) !== String(id)) continue;
+    if (!r[idCol]) return { error: old };
+    const p = String(Number(r.master_id) || 0);
+    if (!kids.has(p)) kids.set(p, []);
+    kids.get(p).push(r);
+  }
+  const items = [];
+  const seen = new Set();
+  const walk = (pid, parent) => {
+    for (const r of (kids.get(pid) || []).sort((a, b) => (Number(a.menu_order) || 0) - (Number(b.menu_order) || 0) || Number(a[idCol]) - Number(b[idCol]))) {
+      if (seen.has(String(r[idCol]))) continue;
+      seen.add(String(r[idCol]));
+      items.push({ row: r, parent });
+      walk(String(r[idCol]), items.length - 1);
+    }
+  };
+  walk("0", -1);
+  return { menu, items };
+}
+
+// The copy's items in order, each { src, set?, parent } or { add, parent }. An item is named by its number in the source's list
+// or by its menu_name when one item has it; a removed item takes its children with it. { seq, added, removed, renumber } or { error }.
+function _menuPlan(items, addList, removeList, changeList, src) {
+  const label = (r) => String(r.menu_name || "").trim();
+  const named = () => `The items of "${src}", numbered: ${items.map((it, k) => `${k + 1} ${label(it.row).slice(0, 40) || "(no menu_name)"}${it.parent > -1 ? ` (in ${it.parent + 1})` : ""}`).join(", ")}.`;
+  const ref = (r) => {
+    if (typeof r === "number" || (typeof r === "string" && /^\d+$/.test(r.trim()))) { const n = Number(r); return n >= 1 && n <= items.length ? n - 1 : -1; }
+    const hits = typeof r === "string" && r.trim() ? items.map((it, k) => (label(it.row) === r.trim() ? k : -1)).filter((k) => k > -1) : [];
+    return hits.length === 1 ? hits[0] : -1;
+  };
+  const bad = (at, r) => ({ error: `${at} ${JSON.stringify(r === undefined ? null : r)} names no one item of "${src}". ${named()} Send this same call again with those numbers or names.` });
+  const given = (v) => v !== undefined && v !== null && String(v).trim() !== "";
+  const DROP = ["item", "after_item", "parent", "menu_id", "menu_item_id", "master_id", "menu_order", "revision_timestamp"];
+  const cols = (raw) => { const o = {}; for (const [c, v] of Object.entries(raw)) if (!DROP.includes(c) && v !== null && v !== undefined) o[c] = typeof v === "object" ? JSON.stringify(v) : String(v); return o; };
+  for (const [k, v] of [["remove_items", removeList], ["change_items", changeList], ["add_items", addList]]) if (v !== undefined && !Array.isArray(v)) return { error: `${k} takes a list.` };
+  const gone = new Set();
+  for (const [i, r] of (removeList || []).entries()) { const k = ref(r); if (k < 0) return bad(`remove_items[${i}]`, r); gone.add(k); }
+  items.forEach((it, k) => { if (it.parent > -1 && gone.has(it.parent)) gone.add(k); });
+  const nodes = items.map((it) => ({ src: it.row, kids: [] }));
+  for (const [i, raw] of (changeList || []).entries()) {
+    const k = raw && typeof raw === "object" ? ref(raw.item) : -1;
+    if (k < 0) return bad(`change_items[${i}].item`, raw && raw.item);
+    if (gone.has(k)) return { error: `change_items[${i}] changes item ${k + 1}, which remove_items leaves out.` };
+    nodes[k].set = Object.assign(nodes[k].set || {}, cols(raw));
+  }
+  const top = [];
+  items.forEach((it, k) => { if (!gone.has(k)) (it.parent > -1 ? nodes[it.parent].kids : top).push(nodes[k]); });
+  for (const [i, raw] of (addList || []).entries()) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { error: `add_items[${i}] is not an item.` };
+    const add = Object.assign({ menu_link: "", menu_display: "1" }, cols(raw));
+    if (add.menu_name === undefined) return { error: `add_items[${i}] has no menu_name, the item's text. Send this same call again with menu_name in that entry.` };
+    if (given(raw.after_item) && given(raw.parent)) return { error: `add_items[${i}] has both after_item and parent: send one.` };
+    const node = { add, kids: [] };
+    const at = given(raw.parent) ? "parent" : given(raw.after_item) ? "after_item" : "";
+    const k = at ? ref(raw[at]) : -1;
+    if (at && k < 0) return bad(`add_items[${i}].${at}`, raw[at]);
+    if (at && gone.has(k)) return { error: `add_items[${i}].${at} is item ${k + 1}, which remove_items leaves out.` };
+    if (at === "parent") nodes[k].kids.push(node);
+    else if (at === "after_item") { const list = items[k].parent > -1 ? nodes[items[k].parent].kids : top; let x = list.indexOf(nodes[k]) + 1; while (x < list.length && list[x].add) x++; list.splice(x, 0, node); }
+    else top.push(node);
+  }
+  const seq = [];
+  const flat = (list, parent) => { for (const n of list) { seq.push({ src: n.src, set: n.set, add: n.add, parent }); flat(n.kids, seq.length - 1); } };
+  flat(top, -1);
+  return { seq, added: (addList || []).length, removed: items.filter((it, k) => gone.has(k)).map((it) => label(it.row) || "(no menu_name)"), renumber: gone.size > 0 || (addList || []).length > 0 };
+}
+
+// Synthetic tool: copyMenu — the site's copy of a menu, the menu's columns and every item with its nesting, under the same or a new name.
+async function copyMenu(config, args) {
+  const fail = (message) => ({ status: "error", message: "Nothing was written. " + message });
+  const src = typeof args.menu_name === "string" ? args.menu_name.trim() : "";
+  if (!src) return fail("menu_name is required: the menu to copy, as listMenus returns it.");
+  const dst = typeof args.new_menu_name === "string" && args.new_menu_name.trim() ? args.new_menu_name.trim() : src;
+  if (!MENU_NAME_RE.test(dst)) return fail("new_menu_name takes letters, digits, _ and - only, up to 35 characters.");
+  const title = typeof args.menu_title === "string" ? args.menu_title.trim() : "";
+  const site = await _menuWithItems(config, src, false);
+  if (site.error) return fail(site.error + ". Send the same call again.");
+  const master = site.menu ? { menu: null } : await _menuWithItems(config, src, true);
+  if (master.error) return fail(master.error + ".");
+  const source = site.menu ? site : master;
+  if (!source.menu) return fail(`"${src}" is not a menu listMenus returns.`);
+  if (dst === src && site.menu) return fail(`"${src}" is already this site's own menu (menu_id ${site.menu.menu_id}). Change it with updateMenu and the menu item tools, or send new_menu_name to make a second menu from it.`);
+  const plan = _menuPlan(source.items, args.add_items, args.remove_items, args.change_items, src);
+  if (plan.error) return fail(plan.error);
+  const seq = plan.seq;
+  if (dst !== src) {
+    const taken = await _menuWithItems(config, dst, false);
+    if (taken.error) return fail(taken.error + ". Send the same call again.");
+    if (taken.menu) return fail(`A menu named "${dst}" already exists on this site (menu_id ${taken.menu.menu_id}, "${taken.menu.menu_title}"). Ask the user for another new_menu_name.`);
+    const mTaken = await _menuWithItems(config, dst, true);
+    if (mTaken.menu || /without its ids/.test(mTaken.error || "")) return fail(`"${dst}" is the name of a BD default menu, and a site menu with that name replaces it on this site. Ask the user for another new_menu_name.`);
+    if (mTaken.error) return fail(mTaken.error + ". Send the same call again.");
+  }
+  const fr = await _formWrite(config, "POST", "/api/v2/menus/create", Object.assign(_menuCols(source.menu), { menu_name: dst }, title ? { menu_title: title } : {}));
+  const rec = fr && fr.status === "success" ? (Array.isArray(fr.message) ? fr.message[0] : fr.message) : null;
+  if (!rec || !rec.menu_id) return fail(`The menu was not created (${(fr && typeof fr.message === "string" && fr.message) || "no answer"}).`);
+  const failed = [];
+  const ids = seq.map(() => null);
+  const write = async (i) => {
+    const s = seq[i], it = s.add || s.src;
+    const parentId = s.parent > -1 ? ids[s.parent] : "0";
+    if (!parentId) { failed.push(`item ${it.menu_name || i + 1} (place ${i + 1}): its parent was not written`); return; }
+    const body = Object.assign(s.add ? Object.assign({}, s.add) : Object.assign(_menuCols(s.src), s.set || {}), { menu_id: String(rec.menu_id), master_id: String(parentId), menu_order: plan.renumber || !s.src ? String(i + 1) : String(s.src.menu_order ?? i + 1) });
+    const b = await _formWrite(config, "POST", "/api/v2/menu_items/create", body);
+    const row = b && b.status === "success" ? (Array.isArray(b.message) ? b.message[0] : b.message) : null;
+    if (row && row.menu_item_id) ids[i] = String(row.menu_item_id);
+    else failed.push(`item ${it.menu_name || i + 1} (place ${i + 1})`);
+  };
+  // A level at a time, so every parent's new id exists before its items are written; up to 8 writes at once.
+  for (let level = seq.map((s, i) => i).filter((i) => seq[i].parent === -1); level.length; level = seq.map((s, i) => i).filter((i) => level.includes(seq[i].parent))) {
+    for (let x = 0; x < level.length; x += 8) await Promise.all(level.slice(x, x + 8).map(write));
+  }
+  const copy = await _menuWithItems(config, dst, false);
+  const out = {
+    status: failed.length ? "partial" : "success",
+    menu: { menu_id: Number(rec.menu_id), menu_name: dst, menu_title: title || source.menu.menu_title, copied_from: src, source: site.menu ? "site menu" : "BD default menu" },
+    items: copy.items ? copy.items.map((x, i) => {
+      const r = x.row, s = seq[i] || {};
+      const o = { menu_item_id: Number(r.menu_item_id), master_id: Number(r.master_id) || 0, menu_order: Number(r.menu_order), menu_name: String(r.menu_name ?? "").slice(0, 80), menu_link: r.menu_link };
+      for (const k of Object.keys(s.add || s.set || {})) if (!(k in o)) o[k] = r[k];
+      return s.add ? Object.assign(o, { added: true }) : s.set ? Object.assign(o, { changed: true }) : o;
+    }) : null,
+  };
+  if (plan.removed.length) out.removed = plan.removed;
+  if (copy.error || !copy.menu) out.message = "The copy was written but could not be read back.";
+  else {
+    const d = [];
+    for (const [k, v] of Object.entries(_menuCols(source.menu))) if (!(title && k === "menu_title") && k !== "menu_name" && String(v) !== String(copy.menu[k] ?? "")) d.push(`menu ${k}`);
+    if (seq.length !== copy.items.length) d.push(`${seq.length} items written, ${copy.items.length} in the copy`);
+    seq.forEach((s, i) => {
+      const c = copy.items[i];
+      if (!c) return;
+      const lab = `${s.add ? "added item" : "item"} ${i + 1} (${String((s.add || s.src).menu_name || "").slice(0, 30)})`;
+      if (c.parent !== s.parent) d.push(`${lab} parent`);
+      for (const [k, v] of Object.entries(s.add || Object.assign(_menuCols(s.src), s.set || {}))) if (String(v) !== String(c.row[k] ?? "")) d.push(`${lab} ${k}`);
+      if (!plan.renumber && s.src && String(s.src.menu_order) !== String(c.row.menu_order)) d.push(`${lab} menu_order`);
+    });
+    out.identical = d.length === 0;
+    if (d.length) out.differences = d;
+  }
+  if (failed.length) out.failed = failed;
+  if (dst === src) out.note = `This site now uses its own "${dst}" in place of BD's default menu.`;
+  const refresh = await autoRefreshCache(config, "menus");
+  out.cache_refresh = refresh.scheduled ? "scheduled" : refresh.ok ? "done" : `failed: ${refresh.message}. Call refreshSiteCache with scope menus.`;
   return out;
 }
 
@@ -11111,6 +11314,14 @@ async function main() {
     if (name === "copyForm" || name === "renameForm") {
       const done = name === "copyForm" ? await copyForm(config, args || {}) : await renameForm(config, args || {});
       if (done.form && done.form.form_name) { const websiteId = await getWebsiteInfoCached(config.domain, config.apiKey); if (websiteId) done.form._admin_edit_url = _buildFormAdminEditUrl(websiteId, done.form.form_name); }
+      return {
+        content: [{ type: "text", text: JSON.stringify(done, null, 2) }],
+        isError: done.status === "error",
+      };
+    }
+
+    if (name === "copyMenu") {
+      const done = await copyMenu(config, args || {});
       return {
         content: [{ type: "text", text: JSON.stringify(done, null, 2) }],
         isError: done.status === "error",
