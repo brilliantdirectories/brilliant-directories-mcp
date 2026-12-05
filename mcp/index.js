@@ -8719,7 +8719,7 @@ async function copyForm(config, args) {
   const out = {
     status: failed.length ? "partial" : "success",
     form: { form_id: Number(rec.form_id), form_name: dst, form_title: title || source.form.form_title, copied_from: src, source: site.form ? "site form" : "BD master form" },
-    fields: copy.fields ? copy.fields.map((f) => ({ field_id: Number(f.field_id), field_order: Number(f.field_order), field_type: f.field_type, field_name: f.field_name, field_text: String(f.field_text ?? "").slice(0, 80) })) : null,
+    fields: copy.fields ? copy.fields.map((f) => (seq[Number(f.field_order) - 1]?.add ? Object.assign(Object.fromEntries(Object.entries(f).filter(([k, v]) => v !== null && !["form_name", "revision_timestamp", "tablesExists", "is_default"].includes(k))), { field_id: Number(f.field_id), field_order: Number(f.field_order), added: true }) : { field_id: Number(f.field_id), field_order: Number(f.field_order), field_type: f.field_type, field_name: f.field_name, field_text: String(f.field_text ?? "").slice(0, 80) })) : null,
   };
   if (copy.error || !copy.form) out.message = "The copy was written but could not be read back.";
   else { const d = _formCopyDiff(source, copy, !!title, seq); out.identical = d.length === 0; if (d.length) out.differences = d; }
@@ -11109,6 +11109,7 @@ async function main() {
 
     if (name === "copyForm" || name === "renameForm") {
       const done = name === "copyForm" ? await copyForm(config, args || {}) : await renameForm(config, args || {});
+      if (done.form && done.form.form_name) { const websiteId = await getWebsiteInfoCached(config.domain, config.apiKey); if (websiteId) done.form._admin_edit_url = _buildFormAdminEditUrl(websiteId, done.form.form_name); }
       return {
         content: [{ type: "text", text: JSON.stringify(done, null, 2) }],
         isError: done.status === "error",

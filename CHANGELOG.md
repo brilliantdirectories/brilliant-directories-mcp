@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.754] - 2026-12-04
+
+### Changed
+- `copyForm`: each field added through `add_fields` comes back with every column as saved and `added: true`, so no second call is needed to make sure it holds what was sent. `copyForm` and `renameForm` return the form's Form Builder link (`form._admin_edit_url`).
+
 ## [6.59.753] - 2026-12-04
 
 ### Changed
