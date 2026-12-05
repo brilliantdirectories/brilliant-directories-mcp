@@ -12489,7 +12489,7 @@
       "post": {
         "operationId": "copyForm",
         "summary": "Copy a form, every field and setting, under the same or a new name",
-        "description": "Makes the site's own copy of a form: the form's settings and every field, each column as the source has it. Writes live data.\n\n**Required:** `form_name`.\n\n**Use when:** a BD master form (listForms `form_id: null`) is to be changed: `copyForm {form_name}` makes the site's copy under the same name, which replaces the master on this site. To change the form of one membership plan only: `copyForm {form_name, new_form_name}`, then `updateMembershipPlan {subscription_id, signup_form: new_form_name}`. New fields go in the same call with `add_fields`, each at its place. Then change the copy's other fields with `updateFormField`, using the `field_id`s this call returns.\n\n**Refused, nothing written:** a form listForms does not return; the same name when the site already has its own form of that name; a `new_form_name` that is already a form of this site or a BD master form. For a name taken by a site form, ask the user which one gets a different name: this copy (another `new_form_name`) or the existing form (`renameForm`, then `copyForm` again).\n\n**Returns:** `{ status, form: { form_id, form_name, form_title, copied_from, source }, fields: [{ field_id, field_order, field_type, field_name, field_text }], identical, differences? }`. `field_text` is cut to 80 characters. `identical: true`: the copy was read back, and every column of the form and of each field equals the source, and each added field holds what was sent.",
+        "description": "Makes the site's own copy of a form: the form's settings and every field, each column as the source has it. Writes live data.\n\n**Required:** `form_name`.\n\n**Use when:** a BD master form (listForms `form_id: null`) is to be changed: `copyForm {form_name}` makes the site's copy under the same name, which replaces the master on this site. To change the form of one membership plan only: `copyForm {form_name, new_form_name}`, then `updateMembershipPlan {subscription_id, signup_form: new_form_name}`. New fields go in the same call with `add_fields`, each at its place. Then change the copy's other fields with `updateFormField`, using the `field_id`s this call returns.\n\n**Refused, nothing written:** a form listForms does not return; the same name when the site already has its own form of that name; a `new_form_name` that is already a form of this site or a BD master form. The call checks the names itself: no listForms is needed before it. For a name taken by a site form, ask the user which one gets a different name: this copy (another `new_form_name`) or the existing form (`renameForm`, then `copyForm` again).\n\n**Returns:** `{ status, form: { form_id, form_name, form_title, copied_from, source }, fields: [{ field_id, field_order, field_type, field_name, field_text }], identical, differences? }`. `field_text` is cut to 80 characters. `identical: true`: the copy was read back, and every column of the form and of each field equals the source, and each added field holds what was sent.",
         "tags": [
           "Forms"
         ],
@@ -12519,8 +12519,15 @@
                       "type": "object",
                       "properties": {
                         "after_field": {
-                          "type": "integer",
-                          "description": "Where the field goes: after the source's field at this place in field_order (1 = its first field); 0 = before every field. Fields with the same after_field keep the order of this list."
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ],
+                          "description": "The field it follows: the field_name of a field of the source or of an earlier entry, or a number (0 = before every field, N = after the source's Nth field in field_order). Entries after the same field keep the order of this list."
                         },
                         "field_name": {
                           "type": "string",
@@ -12679,7 +12686,7 @@
       "post": {
         "operationId": "renameForm",
         "summary": "Rename one of the site's own forms",
-        "description": "Renames one of the site's own forms and its fields. Membership plans whose `signup_form` is this form keep it under the new name. Writes live data.\n\n**Required:** `form_name`, `new_form_name`.\n\n**Use when:** the user chose that an existing form gets a different name, so that a copy can take its name.\n\n**Refused, nothing written:** a BD master form; a `new_form_name` that is already a form of this site or a BD master form.\n\n**Returns:** `{ status, form: { form_id, form_name, renamed_from }, fields, plans_moved, note }`. A page or widget that names the form in a `[form=]` shortcode is not changed.",
+        "description": "Renames one of the site's own forms and its fields. Membership plans whose `signup_form` is this form keep it under the new name. Writes live data.\n\n**Required:** `form_name`, `new_form_name`.\n\n**Use when:** the user chose that an existing form gets a different name, so that a copy can take its name.\n\n**Refused, nothing written:** a BD master form; a `new_form_name` that is already a form of this site or a BD master form. The call checks the name itself: no listForms is needed before it.\n\n**Returns:** `{ status, form: { form_id, form_name, renamed_from }, fields, plans_moved, note }`. A page or widget that names the form in a `[form=]` shortcode is not changed.",
         "tags": [
           "Forms"
         ],

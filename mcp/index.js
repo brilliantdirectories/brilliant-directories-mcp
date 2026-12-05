@@ -8643,23 +8643,36 @@ function _formCopyDiff(src, copy, titleSet, seq) {
   return out;
 }
 
-// add_fields of a copyForm call, checked as createFormField checks a field: [{ at, f }] or { error }.
-async function _formAddFields(config, list, count, src) {
-  if (list === undefined) return [];
+// The copy's fields in order ({ src } or { add }) with add_fields placed, each checked as createFormField checks a field:
+// { seq, added } or { error }. after_field: a number (0 = first, N = after the source's Nth field) or the field_name of a source
+// field or of an earlier entry; an entry goes after its anchor and after the entries already placed right after it.
+async function _formAddFields(config, list, fields, src) {
+  const seq = fields.map((f) => ({ src: f }));
+  if (list === undefined) return { seq, added: 0 };
   if (!Array.isArray(list) || list.length > 50) return { error: "add_fields takes a list of up to 50 fields." };
-  const out = [];
   for (const [i, raw] of list.entries()) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { error: `add_fields[${i}] is not a field.` };
     const f = {};
     for (const [k, v] of Object.entries(raw)) if (!["after_field", "form_name", "field_id", "field_order", "revision_timestamp"].includes(k) && v !== null && v !== undefined) f[k] = typeof v === "object" ? JSON.stringify(v) : String(v);
-    const at = Number(raw.after_field);
-    if (!Number.isInteger(at) || at < 0 || at > count) return { error: `add_fields[${i}].after_field takes 0 (first) to ${count}: the place in field_order of the field of "${src}" it follows.` };
     if (!f.field_type) return { error: `add_fields[${i}].field_type is required.` };
     const why = validateFieldType("createFormField", f) || validateHiddenFieldRequirements("createFormField", f) || validateBinaryFlags("createFormField", f) || await validateRequiredFieldType(config.domain, config.apiKey, "createFormField", f);
     if (why) return { error: `add_fields[${i}]: ${why}` };
-    out.push({ at, f });
+    const a = raw.after_field, n = typeof a === "number" || (typeof a === "string" && /^\d+$/.test(a.trim())) ? Number(a) : null;
+    let at;
+    if (n !== null) {
+      if (n > fields.length) return { error: `add_fields[${i}].after_field ${n}: "${src}" has ${fields.length} fields. Send 0 (first), a number up to ${fields.length}, or a field_name.` };
+      at = n === 0 ? -1 : seq.findIndex((s) => s.src === fields[n - 1]);
+    } else {
+      const name = typeof a === "string" ? a.trim() : "";
+      const hits = name ? seq.map((s, x) => ((s.src || s.add).field_name === name ? x : -1)).filter((x) => x > -1) : [];
+      if (hits.length !== 1) return { error: `add_fields[${i}].after_field ${JSON.stringify(a ?? null)}: ${hits.length ? "more than one field" : "no field"} of "${src}" or of the entries before it has that field_name. Send 0 (first), a number up to ${fields.length} (the source's Nth field), or a field_name named once.` };
+      at = hits[0];
+    }
+    let x = at + 1;
+    while (x < seq.length && seq[x].add) x++;
+    seq.splice(x, 0, { add: f });
   }
-  return out;
+  return { seq, added: list.length };
 }
 
 // Synthetic tool: copyForm — the site's copy of a form, every column of the form and of each field, under the same or a new name.
@@ -8677,12 +8690,13 @@ async function copyForm(config, args) {
   const source = site.form ? site : master;
   if (!source.form) return fail(`"${src}" is not a form listForms returns.`);
   if (dst === src && site.form) return fail(`"${src}" is already this site's own form (form_id ${site.form.form_id}). Change it with updateForm and the form field tools, or send new_form_name to make a second form from it.`);
-  const adds = await _formAddFields(config, args.add_fields, source.fields.length, src);
-  if (adds.error) return fail(adds.error);
+  const plan = await _formAddFields(config, args.add_fields, source.fields, src);
+  if (plan.error) return fail(plan.error);
+  const seq = plan.seq;
   if (dst !== src) {
     const taken = await _formWithFields(config, dst, false);
     if (taken.error) return fail(taken.error + ". Send the same call again.");
-    if (taken.form) return fail(`A form named "${dst}" already exists on this site (form_id ${taken.form.form_id}, "${taken.form.form_title}"). Ask the user which one gets a different name: this copy (send another new_form_name) or the existing form (renameForm it, then send this call again).`);
+    if (taken.form) return fail(`A form named "${dst}" already exists on this site (form_id ${taken.form.form_id}, "${taken.form.form_title}"). Ask the user one question with both choices: give this copy another name (send it as new_form_name), or rename the existing form "${dst}" (renameForm, then send this call again).`);
     const mTaken = await _formWithFields(config, dst, true);
     if (mTaken.error) return fail(mTaken.error + ". Send the same call again.");
     if (mTaken.form) return fail(`"${dst}" is the name of a BD master form, and a site form with that name replaces it on this site. Ask the user for another new_form_name.`);
@@ -8690,14 +8704,9 @@ async function copyForm(config, args) {
   const fr = await _formWrite(config, "POST", "/api/v2/form/create", _formCopyBody(source.form, Object.assign({ form_name: dst }, title ? { form_title: title } : {})));
   const rec = fr && fr.status === "success" ? (Array.isArray(fr.message) ? fr.message[0] : fr.message) : null;
   if (!rec || !rec.form_id) return fail(`The form was not created (${(fr && typeof fr.message === "string" && fr.message) || "no answer"}).`);
-  const seq = [];
-  for (let n = 0; n <= source.fields.length; n++) {
-    if (n > 0) seq.push({ src: source.fields[n - 1] });
-    for (const a of adds) if (a.at === n) seq.push({ add: a.f });
-  }
   const failed = [];
   for (const [i, s] of seq.entries()) {
-    const order = adds.length ? { field_order: String(i + 1) } : {};
+    const order = plan.added ? { field_order: String(i + 1) } : {};
     const b = await _formWrite(config, "POST", "/api/v2/form_fields/create", s.src ? _formCopyBody(s.src, Object.assign({ form_name: dst }, order)) : Object.assign({}, s.add, { form_name: dst }, order));
     if (s.add) s.add.field_order = String(i + 1);
     if (!b || b.status !== "success") failed.push(`${s.src ? "field" : "added field"} ${(s.src || s.add).field_name || (s.src || s.add).field_type} (place ${i + 1})`);

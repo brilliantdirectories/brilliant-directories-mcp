@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.750] - 2026-12-04
+
+### Changed
+- `copyForm` `add_fields[].after_field` also takes the `field_name` of a source field or of an earlier entry, so fields are chained in the order they are listed. A name that matches no field, or more than one, is refused with nothing written.
+
 ## [6.59.749] - 2026-12-04
 
 ### Added
