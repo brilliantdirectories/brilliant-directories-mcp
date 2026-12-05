@@ -8645,11 +8645,13 @@ function _formCopyDiff(src, copy, titleSet, seq) {
 
 // The copy's fields in order ({ src } or { add }) with add_fields placed, each checked as createFormField checks a field:
 // { seq, added } or { error }. after_field: a number (0 = first, N = after the source's Nth field) or the field_name of a source
-// field or of an earlier entry; an entry goes after its anchor and after the entries already placed right after it.
+// field or of an earlier entry, the entry going after its anchor and the entries already placed right after it; left out or
+// empty on any entry but the first: right after the entry before it.
 async function _formAddFields(config, list, fields, src) {
   const seq = fields.map((f) => ({ src: f }));
   if (list === undefined) return { seq, added: 0 };
   if (!Array.isArray(list) || list.length > 50) return { error: "add_fields takes a list of up to 50 fields." };
+  let prev = null;
   for (const [i, raw] of list.entries()) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { error: `add_fields[${i}] is not a field.` };
     const f = {};
@@ -8657,6 +8659,7 @@ async function _formAddFields(config, list, fields, src) {
     if (!f.field_type) return { error: `add_fields[${i}]${f.field_name ? ` (field_name "${f.field_name}")` : ""} has no field_type, which every entry takes (Custom for HTML). Send this same call again with field_type added to that entry.` };
     const why = validateFieldType("createFormField", f) || validateHiddenFieldRequirements("createFormField", f) || validateBinaryFlags("createFormField", f) || await validateRequiredFieldType(config.domain, config.apiKey, "createFormField", f);
     if (why) return { error: `add_fields[${i}]: ${why}` };
+    if (i > 0 && (raw.after_field === undefined || raw.after_field === null || String(raw.after_field).trim() === "")) { const p = seq.findIndex((s) => s.add === prev); seq.splice(p + 1, 0, { add: f }); prev = f; continue; }
     const a = raw.after_field, n = typeof a === "number" || (typeof a === "string" && /^\d+$/.test(a.trim())) ? Number(a) : null;
     let at;
     if (n !== null) {
@@ -8671,6 +8674,7 @@ async function _formAddFields(config, list, fields, src) {
     let x = at + 1;
     while (x < seq.length && seq[x].add) x++;
     seq.splice(x, 0, { add: f });
+    prev = f;
   }
   return { seq, added: list.length };
 }

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.752] - 2026-12-04
+
+### Changed
+- `copyForm` `add_fields`: an entry with `after_field` left out or empty (any entry but the first) goes right after the entry before it, so a chain through a wrapper field without a field_name places in one call. `after_field` is no longer required on an entry.
+
 ## [6.59.751] - 2026-12-04
 
 ### Fixed

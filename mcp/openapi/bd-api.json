@@ -12527,7 +12527,7 @@
                               "type": "string"
                             }
                           ],
-                          "description": "The field it follows: the field_name of a field of the source or of an earlier entry, or a number (0 = before every field, N = after the source's Nth field in field_order). Entries after the same field keep the order of this list."
+                          "description": "The field it follows: the field_name of a field of the source or of an earlier entry, or a number (0 = before every field, N = after the source's Nth field in field_order). Left out or empty on any entry but the first: right after the entry before it. Entries after the same field keep the order of this list."
                         },
                         "field_name": {
                           "type": "string",
@@ -12655,7 +12655,6 @@
                         }
                       },
                       "required": [
-                        "after_field",
                         "field_type"
                       ]
                     }
