@@ -53,7 +53,11 @@ function jsonSchemaToZodShape(z, properties, requiredSet, emptyIsOmission) {
       default:
         zodType = z.preprocess((v) => (typeof v === "number" && Number.isFinite(v) ? String(v) : v), z.string());
     }
-    if (propSchema.description) zodType = zodType.describe(propSchema.description);
+    // The Worker's tools/list is drawn from this shape, and z.array(z.any()) carries no item schema: an array of objects names its entry keys in the description.
+    const it = type === "array" && propSchema.items && propSchema.items.properties ? propSchema.items : null;
+    const entries = it ? "Each entry: " + Object.keys(it.properties).map((k) => ((it.required || []).includes(k) ? k + " (required)" : k)).join(", ") + "." : "";
+    const desc = [propSchema.description, entries].filter(Boolean).join(" ");
+    if (desc) zodType = zodType.describe(desc);
     if (!requiredSet.has(propName)) {
       zodType = zodType.optional();
       if (emptyIsOmission) {

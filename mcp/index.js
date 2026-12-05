@@ -8654,7 +8654,7 @@ async function _formAddFields(config, list, fields, src) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { error: `add_fields[${i}] is not a field.` };
     const f = {};
     for (const [k, v] of Object.entries(raw)) if (!["after_field", "form_name", "field_id", "field_order", "revision_timestamp"].includes(k) && v !== null && v !== undefined) f[k] = typeof v === "object" ? JSON.stringify(v) : String(v);
-    if (!f.field_type) return { error: `add_fields[${i}].field_type is required.` };
+    if (!f.field_type) return { error: `add_fields[${i}]${f.field_name ? ` (field_name "${f.field_name}")` : ""} has no field_type, which every entry takes (Custom for HTML). Send this same call again with field_type added to that entry.` };
     const why = validateFieldType("createFormField", f) || validateHiddenFieldRequirements("createFormField", f) || validateBinaryFlags("createFormField", f) || await validateRequiredFieldType(config.domain, config.apiKey, "createFormField", f);
     if (why) return { error: `add_fields[${i}]: ${why}` };
     const a = raw.after_field, n = typeof a === "number" || (typeof a === "string" && /^\d+$/.test(a.trim())) ? Number(a) : null;

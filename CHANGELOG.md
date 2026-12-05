@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.751] - 2026-12-04
+
+### Fixed
+- Hosted Worker: the tools list carries no item schema for an array argument, so a caller could not see the keys of each entry (`copyForm` `add_fields`, `updatePageCss` `rules`, `replace` and the other arrays of objects). Their description now ends with the entry keys, the required ones marked.
+- `copyForm`: an `add_fields` entry without `field_type` is refused with its field_name and how to resend the same call.
+
 ## [6.59.750] - 2026-12-04
 
 ### Changed
