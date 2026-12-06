@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.762] - 2026-12-06
+
+### Fixed
+- `createWebPage` with `seo_type=content` and no `content_layout` is saved with `1` (Full Screen Page Width); a create that sends `0` is saved with the field empty, as the admin saves it. `content_layout` on `createWebPage` takes `0` or `1`.
+
 ## [6.59.761] - 2026-12-06
 
 ### Changed

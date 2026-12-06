@@ -9104,6 +9104,9 @@ async function applyDataCategoryGuard(domain, apiKey, toolName, args, currentRec
     if (fn === undefined || fn === null || fn === "") {
       return { error: `filename is required when seo_type=${seoType || "content"}. Pass a URL slug (e.g. "about-us"). Only seo_type=data_category creates allow filename to be omitted (the wrapper generates a 10-char placeholder; the public URL routes via the post type's data_filename + category).` };
     }
+    // A new content page is full width unless 0 is sent; off is stored empty, as the admin stores it.
+    if (seoType === "content" && (args.content_layout === undefined || args.content_layout === null || args.content_layout === "")) args.content_layout = 1;
+    else if (String(args.content_layout) === "0") delete args.content_layout;
   }
 
   if (seoType !== "data_category") {

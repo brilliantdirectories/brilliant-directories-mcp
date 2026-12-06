@@ -10777,9 +10777,10 @@
                   "content_layout": {
                     "type": "integer",
                     "enum": [
+                      0,
                       1
                     ],
-                    "description": "**Full Screen Page Width.** A create with `seo_type=content` sends `content_layout=1` unless the user asks for BD's normal container width or for a sidebar: `content` then spans the full browser width, its sections can run edge-to-edge (background bands, hero strips, viewport-wide images), and no sidebar shows. `0` or left out = BD's normal container width, with the sidebar of `form_name`.\n\n**For full-bleed sections, set `content_layout=1` FIRST.** Do NOT fake full-bleed with negative-margin/9999px-padding tricks in `content_css` — breaks horizontal scroll, fights `overflow: hidden` parents, prevents future layout changes. Anti-pattern.\n\nPattern with `content_layout=1`: scoped CSS in `content_css` gives each section its own edge-to-edge background; inner `<div class=\"container\">` (or page-scoped max-width wrapper) keeps readable copy centered."
+                    "description": "**Full Screen Page Width.** A `seo_type=content` create without it is stored with `1`: `content` spans the full browser width, its sections can run edge-to-edge (background bands, hero strips, viewport-wide images), and no sidebar shows. Send `0` when the user asks for the normal container width or for a sidebar: the page is saved with the field empty, as the admin saves it, and has the normal container width, with the sidebar of `form_name`.\n\n**For full-bleed sections, set `content_layout=1` FIRST.** Do NOT fake full-bleed with negative-margin/9999px-padding tricks in `content_css` — breaks horizontal scroll, fights `overflow: hidden` parents, prevents future layout changes. Anti-pattern.\n\nPattern with `content_layout=1`: scoped CSS in `content_css` gives each section its own edge-to-edge background; inner `<div class=\"container\">` (or page-scoped max-width wrapper) keeps readable copy centered."
                   },
                   "content_sidebar": {
                     "type": "string",
