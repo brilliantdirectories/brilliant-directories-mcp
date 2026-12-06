@@ -8438,7 +8438,7 @@ async function _masterSidebarWidgets(config, ids) {
   const q = { property: ["data_id"], property_value: [ids.join(",")], property_operator: [ids.length === 1 ? "=" : "in"], limit: 100 };
   const body = _sbBody(await makeRequest(config, "GET", "/api/v2/data_widgets_rel/get", q, null));
   const empty = body && body.status === "error" && / not found$/.test(String(body.message));
-  if (!empty && (!body || body.status !== "success" || !Array.isArray(body.message))) return { error: "could not read the master sidebar's widgets" };
+  if (!empty && (!body || body.status !== "success" || !Array.isArray(body.message))) return { error: "could not read the default sidebar's widgets" };
   const byMaster = {};
   for (const id of ids) byMaster[String(id)] = [];
   for (const r of (empty ? [] : body.message).filter((x) => x && x.is_default === true && String(x.active) === "1" && x.widget_id).sort((a, b) => (Number(a.display_order) || 0) - (Number(b.display_order) || 0))) {
@@ -8516,8 +8516,8 @@ async function setSidebarWidgets(config, args) {
   let sidebar = list.own.find((r) => r.name === name) || list.own.find((r) => String(r.name).toLowerCase() === name.toLowerCase()) || null;
   const create = !sidebar;
   const master = create ? (list.masterRows[name.toLowerCase()] || null) : null;
-  if (create && list.masters.has(name.toLowerCase()) && !master) return fail(`"${name}" is a master default sidebar this API does not list for this site.`);
-  if (master && args.create !== true) return fail(`"${name}" is a master default sidebar. A master is never changed: send create: true to make this site's own copy of it, with the same name, holding these widgets. The copy replaces the master on this site.`);
+  if (create && list.masters.has(name.toLowerCase()) && !master) return fail(`"${name}" is a default sidebar this API does not list for this site.`);
+  if (master && args.create !== true) return fail(`"${name}" is a default sidebar. A default is never changed: send create: true to make this site's own copy of it, with the same name, holding these widgets. The copy replaces the master on this site.`);
   if (create && !master) {
     if (args.create !== true) return fail(`"${name}" is not a sidebar of this site. Send create: true to create it.`);
     if (!SIDEBAR_NAME_RE.test(name) || name.length > 100) return fail("A sidebar name takes letters, digits, spaces and - @ & _ only, up to 100 characters.");
@@ -8532,9 +8532,9 @@ async function setSidebarWidgets(config, args) {
   let masterWidgets = null;
   if (master) {
     const mw = master.default_sidebar_id ? await _masterSidebarWidgets(config, [String(master.default_sidebar_id)]) : { error: "no default_sidebar_id" };
-    if (mw.error) return fail(`Could not read the widgets of the master "${master.name}" (${mw.error}). Send the same call again.`);
+    if (mw.error) return fail(`Could not read the widgets of the default "${master.name}" (${mw.error}). Send the same call again.`);
     masterWidgets = mw.byMaster[String(master.default_sidebar_id)];
-    if (masterWidgets.join("\n") === widgets.join("\n")) return fail(`These are the widgets of the master "${master.name}" in its order, so no copy is made.`);
+    if (masterWidgets.join("\n") === widgets.join("\n")) return fail(`These are the widgets of the default "${master.name}" in its order, so no copy is made.`);
   }
 
   let rows = [];

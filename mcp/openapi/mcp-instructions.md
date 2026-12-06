@@ -25,13 +25,13 @@ If a user assumes a capability that doesn't exist, say so plainly and suggest th
 
 ### Rule: List-first
 
-**A record the user names is looked up once:** one `list*` call filtered by its name, without `is_default`, which returns the site's records and BD's defaults. A row with an id: the site's own record. A row with a null id: the default, which a site cannot delete; say so, and name what can be done (a site copy without it, or hiding it). Deleting the site's own copy of a default brings the default back, which keeps showing where the copy showed; on the whole site, `updateDesignSettings` Display Header `custom_201`, Display Footer `custom_202` and Display Main Menu `custom_44` hide the header, the footer and the main menu; on one page, `hide_header` hides the header with its top header menu and main menu, `hide_top_right` hides the top header menu, `hide_header_links` hides the main menu, and `hide_footer` hides the footer with its footer menu; a delete hides none of them. No row: no record of that name on this site; say so and stop, with no second search.
+**A record the user names is looked up once:** one `list*` call filtered by its name, without `is_default`, which returns the site's records and the defaults. A row with an id: the site's own record. A row with a null id: the default, which a site cannot delete; say so, and name what can be done (a site copy without it, or hiding it). Deleting the site's own copy of a default brings the default back, which keeps showing where the copy showed; on the whole site, `updateDesignSettings` Display Header `custom_201`, Display Footer `custom_202` and Display Main Menu `custom_44` hide the header, the footer and the main menu; on one page, `hide_header` hides the header with its top header menu and main menu, `hide_top_right` hides the top header menu, `hide_header_links` hides the main menu, and `hide_footer` hides the footer with its footer menu; a delete hides none of them. No row: no record of that name on this site; say so and stop, with no second search.
 
 **Prefer `list*` + client-side filter over per-record `get*` probing.** BD `list*` responses include the same fields as `get*` (post type markers, classification flags, status, etc.) — call list once, filter in-memory, hit `get*` only when you need the full record for a confirmed candidate. Per-record fishing burns the rate limit and the context window.
 
 ### Rule: Default-merge models
 
-`listWidgets`, `listForms`, `listFormFields`, `listSidebars`, `listMenus`, `listMenuItems` cover the site's own records and uncustomised platform master defaults. Filter `property=is_default property_value=false` for only the site's records, `true` for only master defaults — literal `false`/`true`; numeric forms are silently ignored. A call without `is_default` returns the site's records and can leave master defaults out: send `is_default=true` to read master defaults. The `is_default` field's presence on returned rows varies by tool. `order_column`/`order_type` sort the result (e.g. add `order_column=revision_timestamp order_type=DESC limit=1` for the newest). Their filters take only `eq`, `ne`, `lt`, `lte`, `gt`, `gte`, `in`, `not_in`, `between`, `like`, `not_like`, `contains`, `not_contains`. `like` and `contains` match a substring and `not_like` and `not_contains` exclude one: one value per call, `%` optional, `_` literal; a value with a comma is refused. `in` / `not_in` take a comma list of exact values, so many names are checked in one call. Use no other operator on these six.
+`listWidgets`, `listForms`, `listFormFields`, `listSidebars`, `listMenus`, `listMenuItems` cover the site's own records and the defaults it has not customized. Filter `property=is_default property_value=false` for only the site's records, `true` for only defaults — literal `false`/`true`; numeric forms are silently ignored. A call without `is_default` returns the site's records and can leave defaults out: send `is_default=true` to read defaults. The `is_default` field's presence on returned rows varies by tool. `order_column`/`order_type` sort the result (e.g. add `order_column=revision_timestamp order_type=DESC limit=1` for the newest). Their filters take only `eq`, `ne`, `lt`, `lte`, `gt`, `gte`, `in`, `not_in`, `between`, `like`, `not_like`, `contains`, `not_contains`. `like` and `contains` match a substring and `not_like` and `not_contains` exclude one: one value per call, `%` optional, `_` literal; a value with a comma is refused. `in` / `not_in` take a comma list of exact values, so many names are checked in one call. Use no other operator on these six.
 
 ### Rule: Table to endpoint
 
@@ -194,11 +194,11 @@ BD system-seeds these on post-type creation; changing any of them breaks renderi
 
 ### Rule: Post-type code fields
 
-**Post-type code fields - master-fallback on GET + groups saved whole.** Across all post types, up to eight HTML/PHP template fields begin backed by the BD-core master template and only persist locally in the site DB once an admin or API call saves them: `category_header`, `search_results_div`, `category_footer`, `profile_header`, `profile_results_layout`, `profile_footer`, `search_results_layout`, `comments_code`.
+**Post-type code fields - default-fallback on GET + groups saved whole.** Across all post types, up to eight HTML/PHP template fields begin backed by the default template and only persist locally in the site DB once an admin or API call saves them: `category_header`, `search_results_div`, `category_footer`, `profile_header`, `profile_results_layout`, `profile_footer`, `search_results_layout`, `comments_code`.
 
 **GET behavior:** `getPostType` / `listPostTypes` return the MASTER value for any code field with no local override - agents always see the real rendered code, not an empty string.
 
-**WRITE behavior - groups saved whole:** BD resets the unsent fields of a touched group to master. `updatePostType` completes a group sent in part with its other fields as stored, and refuses the call if the stored post type cannot be read.
+**WRITE behavior - groups saved whole:** BD resets the unsent fields of a touched group to the default. `updatePostType` completes a group sent in part with its other fields as stored, and refuses the call if the stored post type cannot be read.
 
 **Groups:**
 
@@ -265,7 +265,7 @@ Read-back tools per class: inquiries via `listFormInquiries` / `getFormInquiry` 
 
 #### § Cloning a form (verbatim copy with a new slug)
 
-`copyForm {form_name: <source>, new_form_name: <new>, form_title?}` copies the form's settings and every field, each column as the source has it, and reads the copy back (`identical: true`). Use it when the user asks to "duplicate this form" or "copy form X", to create a Lead-saving form (from `bootstrap_get_match` per § Lead-match special case), or to change a BD master form (`copyForm {form_name}`: the site's copy under the same name). For a name already taken, `copyForm` refuses and says to ask the user which one gets a different name. Fields to add go in the same call (`add_fields`, each with `after_field`: its place), and the result lists the copy's fields with their `field_id`s for `updateFormField`.
+`copyForm {form_name: <source>, new_form_name: <new>, form_title?}` copies the form's settings and every field, each column as the source has it, and reads the copy back (`identical: true`). Use it when the user asks to "duplicate this form" or "copy form X", to create a Lead-saving form (from `bootstrap_get_match` per § Lead-match special case), or to change a default form (`copyForm {form_name}`: the site's copy under the same name). For a name already taken, `copyForm` refuses and says to ask the user which one gets a different name. Fields to add go in the same call (`add_fields`, each with `after_field`: its place), and the result lists the copy's fields with their `field_id`s for `updateFormField`.
 
 #### § Form-level recipe (every public form)
 
@@ -1201,11 +1201,11 @@ The homepage's visible content is built from **Design Settings**, NOT edited wit
 
 **(b) A custom sidebar row returned by `listSidebars`.**
 
-**A sidebar's widgets:** where this site's BD API lists sidebar widgets, `listSidebars` returns `widgets` (names, top to bottom) on every sidebar, master defaults included, and `getSidebar` on the site's own. Without `widgets`, `setSidebarWidgets` only creates new sidebars. `setSidebarWidgets` sets a site sidebar's widgets in order and creates the sidebar with `create: true`. A master default is never changed: `setSidebarWidgets` with its exact name and `create: true` makes the site's copy with the same name, which replaces the master on this site; later calls change the copy. A plan's checkout sidebar is the plan's `signup_sidebar` (`updateMembershipPlan`).
+**A sidebar's widgets:** where this site's BD API lists sidebar widgets, `listSidebars` returns `widgets` (names, top to bottom) on every sidebar, defaults included, and `getSidebar` on the site's own. Without `widgets`, `setSidebarWidgets` only creates new sidebars. `setSidebarWidgets` sets a site sidebar's widgets in order and creates the sidebar with `create: true`. A default is never changed: `setSidebarWidgets` with its exact name and `create: true` makes the site's copy with the same name, which replaces the default on this site; later calls change the copy. A plan's checkout sidebar is the plan's `signup_sidebar` (`updateMembershipPlan`).
 
 Empty string = no sidebar.
 
-**If the user names a sidebar that's in NEITHER list, DO NOT send it to BD** (the page will render with no sidebar). Instead: ask the user to pick from the valid options - list both master defaults and any customs you find.
+**If the user names a sidebar that's in NEITHER list, DO NOT send it to BD** (the page will render with no sidebar). Instead: ask the user to pick from the valid options - list both defaults and any customs you find.
 
 **Position** is controlled by `menu_layout`:
 

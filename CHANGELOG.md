@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.764] - 2026-12-06
+
+### Changed
+- Rules, tool descriptions and sidebar messages call a record the site has not customized "default", not "master", "master default" or "BD's default".
+
 ## [6.59.763] - 2026-12-06
 
 ### Changed
