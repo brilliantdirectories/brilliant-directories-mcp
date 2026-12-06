@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Rule: List-first: a record the user names is looked up once, by one list call filtered by its name; BD's default (null id) cannot be deleted from a site, and no row means no such record: say so and stop.
 
 ### Changed
+- Text a user reads calls a record the site has not customized the default form, menu or widget, not "BD master".
+- Rule: destructive actions: the warning says whether the record can be restored, not that it never can.
 - Rule: Forms: a new Standard public form is one `copyForm` from `contact_form` with `remove_fields` and `add_fields`; the from-scratch recipe is for when the user asks for it.
 
 ## [6.59.757] - 2026-12-04
