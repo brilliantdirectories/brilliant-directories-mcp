@@ -12662,7 +12662,7 @@
                   },
                   "remove_fields": {
                     "type": "array",
-                    "description": "Fields of the source the copy leaves out, each by field_name or by number (N = the source's Nth field in field_order).",
+                    "description": "Fields of the source the copy leaves out, each by field_name, by its label as the form shows it, or by number (N = the source's Nth field in field_order); no read of the fields is needed first.",
                     "items": {
                       "anyOf": [
                         {

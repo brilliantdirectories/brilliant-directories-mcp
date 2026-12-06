@@ -269,7 +269,7 @@ Read-back tools per class: inquiries via `listFormInquiries` / `getFormInquiry` 
 
 #### § Form-level recipe (every public form)
 
-A new Standard public form is one `copyForm {form_name: "contact_form", new_form_name, form_title}`, with `remove_fields` for the fields of `contact_form` it does not ask for and `add_fields` for the ones it asks for besides: the copy keeps the form's settings, spam fields and submit button. Build a form by the recipe below only when the user asks for one from scratch.
+A new Standard public form is one `copyForm {form_name: "contact_form", new_form_name, form_title}`, with `remove_fields` for the fields of `contact_form` it does not ask for and `add_fields` for the ones it asks for besides: the copy keeps the form's settings, spam fields and submit button. The default `contact_form` asks for `yourname` (name), `inquiry_email` (email), `phone` and `comments` (message), so `remove_fields` names them with no read first; a site's own `contact_form` can differ, and `copyForm` then lists its fields. Build a form by the recipe below only when the user asks for one from scratch.
 
 This recipe applies to the **Standard public class only** (`form_table=website_contacts`; see § Form classes). Lead-saving forms always start from `bootstrap_get_match` (see § Lead-match special case). Member-dashboard forms are clone-only — never free-create from scratch (see § Member-dashboard special case).
 

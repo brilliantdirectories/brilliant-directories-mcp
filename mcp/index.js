@@ -8650,15 +8650,19 @@ function _formCopyDiff(src, copy, titleSet, seq) {
 // empty on any entry but the first: right after the entry before it.
 async function _formAddFields(config, list, fields, src, removeList, changeList) {
   const seq = fields.map((f) => ({ src: f }));
-  const named = () => `The fields of "${src}", numbered: ${fields.map((s, k) => `${k + 1} ${s.field_name || "(no field_name)"}`).join(", ")}.`;
+  const named = () => `The fields of "${src}", numbered: ${fields.map((s, k) => `${k + 1} ${s.field_name || "(no field_name)"}${String(s.field_text || "").trim() ? ` "${String(s.field_text).trim()}"` : ""}`).join(", ")}.`;
+  // A field is named by field_name, else by its label as the form shows it (field_text), so no read is needed first.
   const ref = (r) => {
     if (r && typeof r === "object" && !Array.isArray(r)) r = r.field;
     if (typeof r === "number" || (typeof r === "string" && /^\d+$/.test(r.trim()))) { const n = Number(r); return n >= 1 && n <= fields.length ? n - 1 : -1; }
-    const hits = typeof r === "string" && r.trim() ? fields.map((f, k) => (f.field_name === r.trim() ? k : -1)).filter((k) => k > -1) : [];
+    if (typeof r !== "string" || !r.trim()) return -1;
+    const t = r.trim();
+    let hits = fields.map((f, k) => (f.field_name === t ? k : -1)).filter((k) => k > -1);
+    if (!hits.length) hits = fields.map((f, k) => (String(f.field_text || "").trim().toLowerCase() === t.toLowerCase() ? k : -1)).filter((k) => k > -1);
     return hits.length === 1 ? hits[0] : -1;
   };
-  if (removeList !== undefined && !Array.isArray(removeList)) return { error: "remove_fields takes a list of field_names or numbers of the source's fields." };
-  if (changeList !== undefined && !Array.isArray(changeList)) return { error: "change_fields takes a list of entries, each with field (a field_name or number of the source's fields) and the columns to change." };
+  if (removeList !== undefined && !Array.isArray(removeList)) return { error: "remove_fields takes a list of the source's fields, each by field_name, label or number." };
+  if (changeList !== undefined && !Array.isArray(changeList)) return { error: "change_fields takes a list of entries, each with field (a field_name, label or number of the source's fields) and the columns to change." };
   const gone = new Set();
   for (const [i, r] of (removeList || []).entries()) {
     const k = ref(r);

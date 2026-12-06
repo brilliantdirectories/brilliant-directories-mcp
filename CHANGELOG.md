@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.763] - 2026-12-06
+
+### Changed
+- `copyForm` `remove_fields` / `change_fields`: a field is named by field_name, by its label as the form shows it, or by number; no read of the fields is needed first. A name that matches no one field is refused with the source's fields listed with their labels.
+- Rule: Forms: the default `contact_form` asks for `yourname`, `inquiry_email`, `phone` and `comments`, so a new form copied from it names them in `remove_fields` with no read first.
+
 ## [6.59.762] - 2026-12-06
 
 ### Fixed
