@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.765] - 2026-12-06
+
+### Changed
+- Rule: Site grounding: a client that already gives the site's name, URL and industry skips `getSiteInfo`, calling it only for the logo or the member directory URL.
+
 ## [6.59.764] - 2026-12-06
 
 ### Changed
