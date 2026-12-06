@@ -10837,7 +10837,7 @@
                       0,
                       1
                     ],
-                    "description": "**Hide Top Header Menu** - 1 = hides the top-right nav cluster (account/login links)."
+                    "description": "**Hide Top Header Menu** - 1 = hides the top header menu (the links at the top right of the header) on this page."
                   },
                   "facebook_title": {
                     "type": "string",
@@ -11253,7 +11253,7 @@
                       0,
                       1
                     ],
-                    "description": "**Hide Top Header Menu** - 1 = hides the top-right nav cluster (account/login links)."
+                    "description": "**Hide Top Header Menu** - 1 = hides the top header menu (the links at the top right of the header) on this page."
                   },
                   "facebook_title": {
                     "type": "string",

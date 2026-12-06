@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.761] - 2026-12-06
+
+### Changed
+- Rule: List-first: the header, footer and main menu are hidden on the whole site by the design settings Display Header `custom_201`, Display Footer `custom_202` and Display Main Menu `custom_44`; on one page `hide_header` hides the header with its top header menu and main menu, `hide_top_right` the top header menu, `hide_header_links` the main menu, `hide_footer` the footer with its footer menu.
+- `hide_top_right` description: hides the top header menu (the links at the top right of the header), in place of "account/login links".
+
 ## [6.59.760] - 2026-12-06
 
 ### Changed
