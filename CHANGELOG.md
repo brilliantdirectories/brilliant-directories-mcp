@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.760] - 2026-12-06
+
+### Changed
+- Delete tool descriptions and the destructive-actions rule: "The API has no restore" in place of "The API keeps no copy", which the API does not prove.
+- `deleteMenuItem` / `deleteFormField`: the same create call "creates it again, under a new ID" in place of "puts it back".
+
 ## [6.59.759] - 2026-12-06
 
 ### Changed
