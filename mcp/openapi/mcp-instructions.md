@@ -25,6 +25,8 @@ If a user assumes a capability that doesn't exist, say so plainly and suggest th
 
 ### Rule: List-first
 
+**A record the user names is looked up once:** one `list*` call filtered by its name, without `is_default`, which returns the site's records and BD's defaults. A row with an id: the site's own record. A row with a null id: the default, which a site cannot delete; say so, and name what can be done (a site copy without it, or hiding it). Deleting the site's own copy of a default brings the default back, which keeps showing where the copy showed; the header, footer and menus come off a page by its settings (`hide_header`, `hide_footer`, `hide_header_links`, `hide_top_right`), not by a delete. No row: no record of that name on this site; say so and stop, with no second search.
+
 **Prefer `list*` + client-side filter over per-record `get*` probing.** BD `list*` responses include the same fields as `get*` (post type markers, classification flags, status, etc.) — call list once, filter in-memory, hit `get*` only when you need the full record for a confirmed candidate. Per-record fishing burns the rate limit and the context window.
 
 ### Rule: Default-merge models
@@ -67,13 +69,13 @@ If a tool you need from this lookup is missing from your loaded `tools/list`, th
 
 **Destructive actions are LAST RESORT - only when the user explicitly asks OR when no non-destructive path exists.** When a record exists but is wrong - content thin, wrong fields set, missing sections, bad styling - the fix is `update*`, NOT `delete*` then `create*`. Deleting a record BD can't cascade (users_meta orphans after `deleteWebPage`, subscription history after `deleteUser`, member links after `deleteSubCategory`) destroys history (revision timestamps, audit trails, inbound links that 404) and creates cleanup work. Update preserves all of it.
 
-**Scope of "destructive":** any `delete*` op; any field that wipes related rows (`profession_id` change on `updateUser` wipes sub-category links; `images_action=remove_*`; `credit_action=deduct/override`); any bulk / schema-like edit with cascading effects.
+**Scope of "destructive":** any `delete*` op except `deleteMenuItem` and `deleteFormField`, whose item or field is put back by creating it again (a part a copy leaves out, by `remove_fields` or `remove_items`, is not either: the source keeps it); any field that wipes related rows (`profession_id` change on `updateUser` wipes sub-category links; `images_action=remove_*`; `credit_action=deduct/override`); any bulk / schema-like edit with cascading effects.
 
 **Decision tree:**
 
 1. **Never silent-destructive.** Never choose the destructive path to make work feel cleaner. "Fix these pages" / "make them better" / "improve" / "clean up" are UPDATE requests, not delete-and-recreate requests.
 
-2. **User requested explicitly? Warn before firing.** Quote what will be destroyed, tell the user it cannot be undone via the API, and get explicit go-ahead. Example: "Deleting these 5 pages will also leave orphan users_meta rows that I'll need to clean up surgically after. This cannot be undone through the API. Confirm delete+cleanup, or would you rather I update them in place?"
+2. **User requested explicitly? Warn before firing.** Quote what will be destroyed, tell the user whether it can be restored (the API cannot restore it; a client with its own undo says what its undo restores), and get explicit go-ahead. Example: "Deleting these 5 pages will also leave orphan users_meta rows that I'll need to clean up surgically after. This cannot be undone through the API. Confirm delete+cleanup, or would you rather I update them in place?"
 
 3. **Update genuinely cannot reach the target state?** Last-resort path: explain specifically what update can't do (wrong `data_type` on a post that BD won't change; structural change the resource doesn't support), propose delete+recreate, get confirmation, warn about undoability, THEN execute.
 
@@ -266,6 +268,8 @@ Read-back tools per class: inquiries via `listFormInquiries` / `getFormInquiry` 
 `copyForm {form_name: <source>, new_form_name: <new>, form_title?}` copies the form's settings and every field, each column as the source has it, and reads the copy back (`identical: true`). Use it when the user asks to "duplicate this form" or "copy form X", to create a Lead-saving form (from `bootstrap_get_match` per § Lead-match special case), or to change a BD master form (`copyForm {form_name}`: the site's copy under the same name). For a name already taken, `copyForm` refuses and says to ask the user which one gets a different name. Fields to add go in the same call (`add_fields`, each with `after_field`: its place), and the result lists the copy's fields with their `field_id`s for `updateFormField`.
 
 #### § Form-level recipe (every public form)
+
+A new Standard public form is one `copyForm {form_name: "contact_form", new_form_name, form_title}`, with `remove_fields` for the fields of `contact_form` it does not ask for and `add_fields` for the ones it asks for besides: the copy keeps the form's settings, spam fields and submit button. Build a form by the recipe below only when the user asks for one from scratch.
 
 This recipe applies to the **Standard public class only** (`form_table=website_contacts`; see § Form classes). Lead-saving forms always start from `bootstrap_get_match` (see § Lead-match special case). Member-dashboard forms are clone-only — never free-create from scratch (see § Member-dashboard special case).
 

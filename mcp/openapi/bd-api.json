@@ -6935,7 +6935,7 @@
             }
           }
         },
-        "description": "Create a new formfield record. Writes live data.\n\n**Required:** `form_name`, `field_name`, `field_text`, `field_type`, `field_order`.\n\n**Refused on BD's default form** (`listForms` returns it with `form_id: null`): a field added there replaces BD's fields in lists and emails and does not appear on the form itself. `copyForm` makes the site's own copy, every field and setting, under the same name or a new one.\n\n**Canonical `field_name` for `form_table=website_contacts`:** `yourname` / `inquiry_email` / `phone` / `comments` (NOT `name` / `email` / `message` — those persist but don't surface in the admin inbox columns). Anything else = custom `field_name`. Full table at **Rule: Forms** § Form classes.\n\nSee **Rule: Forms** § Field anatomy for field shape, view-flag defaults, validators, and the canonical `json_meta` skeleton. § Form-level recipe covers the tail pattern. § Lead-match / § Member-dashboard cover special-case forms.\n\n**Wrapper-enforced refusals:** (1) `field_required=1` with `field_type` ∈ {`HoneyPot`, `HTML`, `Tip`, `Button`} — `Hidden` is allowed. (2) `field_type` not in the canonical enum (strict case match; `textarea` is the lone lowercase value). (3) `field_type=Hidden` with empty `field_name` or empty `field_text`. (4) Non-binary value on any of `field_required` / `field_input_view` / `field_display_view` / `field_email_view` / `field_search_view` / `field_grid_view` / `field_input_view_admin_only` (empty / omitted accepted — BD applies per-field defaults).\n\n**Agent pre-checks** (NOT wrapper-enforced): `field_name` uniqueness within form, single submit element per form. See **Rule: Forms** § Wrapper-enforced invariants → Agent-side responsibilities.\n\n**See also:** `updateFormField`, `listFormFields`.\n\n"
+        "description": "Create a new formfield record. Writes live data.\n\n**Required:** `form_name`, `field_name`, `field_text`, `field_type`, `field_order`.\n\n**Refused on the default form** (`listForms` returns it with `form_id: null`): a field added there replaces BD's fields in lists and emails and does not appear on the form itself. `copyForm` makes the site's own copy, every field and setting, under the same name or a new one.\n\n**Canonical `field_name` for `form_table=website_contacts`:** `yourname` / `inquiry_email` / `phone` / `comments` (NOT `name` / `email` / `message` — those persist but don't surface in the admin inbox columns). Anything else = custom `field_name`. Full table at **Rule: Forms** § Form classes.\n\nSee **Rule: Forms** § Field anatomy for field shape, view-flag defaults, validators, and the canonical `json_meta` skeleton. § Form-level recipe covers the tail pattern. § Lead-match / § Member-dashboard cover special-case forms.\n\n**Wrapper-enforced refusals:** (1) `field_required=1` with `field_type` ∈ {`HoneyPot`, `HTML`, `Tip`, `Button`} — `Hidden` is allowed. (2) `field_type` not in the canonical enum (strict case match; `textarea` is the lone lowercase value). (3) `field_type=Hidden` with empty `field_name` or empty `field_text`. (4) Non-binary value on any of `field_required` / `field_input_view` / `field_display_view` / `field_email_view` / `field_search_view` / `field_grid_view` / `field_input_view_admin_only` (empty / omitted accepted — BD applies per-field defaults).\n\n**Agent pre-checks** (NOT wrapper-enforced): `field_name` uniqueness within form, single submit element per form. See **Rule: Forms** § Wrapper-enforced invariants → Agent-side responsibilities.\n\n**See also:** `updateFormField`, `listFormFields`.\n\n"
       }
     },
     "/api/v2/form_fields/update": {
@@ -7141,7 +7141,7 @@
             }
           }
         },
-        "description": "Permanently delete a formfield record by ID. Destructive - cannot be undone via API.\n\n**Use when:** removing a field. Existing submission records may reference the old field name - data persists but becomes orphan metadata.\n\n**Required:** `field_id`.\n\n**See also:** `updateFormField` (modify without removing).\n\n**Destructive:** confirm intent with the user before bulk use. No soft-delete via API - records removed are not recoverable.\n\n**Returns:** `{ status: \"success\", message: \"record was deleted\" }`. No body beyond the confirmation string.\n\n"
+        "description": "Deletes one field of a form by ID. createFormField with the same columns puts it back.\n\n**Use when:** removing a field. Existing submission records may reference the old field name - data persists but becomes orphan metadata.\n\n**Required:** `field_id`.\n\n**See also:** `updateFormField` (modify without removing).\n\n**Returns:** `{ status: \"success\", message: \"record was deleted\" }`. No body beyond the confirmation string.\n\n"
       }
     },
     "/api/v2/subscription_types/get": {
@@ -7323,7 +7323,7 @@
                   },
                   "signup_form": {
                     "type": "string",
-                    "description": "The form on this plan's checkout page: the exact form_name of a form listForms returns (the site's own or a BD master form). Any other name is refused, and nothing is written. To change the form for this plan only, `copyForm` with `new_form_name` first."
+                    "description": "The form on this plan's checkout page: the exact form_name of a form listForms returns (the site's own or a default form). Any other name is refused, and nothing is written. To change the form for this plan only, `copyForm` with `new_form_name` first."
                   }
                 }
               }
@@ -7873,7 +7873,7 @@
             }
           }
         },
-        "description": "Permanently delete a menuitem record by ID. Destructive - cannot be undone via API.\n\n**Use when:** removing a single menu entry.\n\n**Required:** `menu_item_id`.\n\n**See also:** `updateMenuItem` (modify without removing).\n\n**Destructive:** confirm intent with the user before bulk use. No soft-delete via API - records removed are not recoverable.\n\n**Returns:** `{ status: \"success\", message: \"record was deleted\" }`. No body beyond the confirmation string.\n\n"
+        "description": "Deletes one item of a menu by ID. createMenuItem with the same columns puts it back.\n\n**Use when:** removing a single menu entry.\n\n**Required:** `menu_item_id`.\n\n**See also:** `updateMenuItem` (modify without removing).\n\n**Returns:** `{ status: \"success\", message: \"record was deleted\" }`. No body beyond the confirmation string.\n\n"
       }
     },
     "/api/v2/list_services/get": {
@@ -12489,7 +12489,7 @@
       "post": {
         "operationId": "copyForm",
         "summary": "Copy a form, every field and setting, under the same or a new name",
-        "description": "Makes the site's own copy of a form: the form's settings and every field, each column as the source has it. Writes live data.\n\n**Required:** `form_name`.\n\n**Use when:** a BD master form (listForms `form_id: null`) is to be changed: `copyForm {form_name}` makes the site's copy under the same name, which replaces the master on this site. To change the form of one membership plan only: `copyForm {form_name, new_form_name}`, then `updateMembershipPlan {subscription_id, signup_form: new_form_name}`. In the same call, `add_fields` adds fields, each at its place and saved with every column sent in it; `remove_fields` leaves source fields out; `change_fields` saves source fields with other values. A form with only some of the source's fields, such as name and email from contact_form, is one copyForm with `new_form_name` and `remove_fields`.\n\n**Refused, nothing written:** a form listForms does not return; the same name when the site already has its own form of that name; a `new_form_name` that is already a form of this site or a BD master form. The call checks the names itself: no listForms is needed before it. For a name taken by a site form, ask the user which one gets a different name: this copy (another `new_form_name`) or the existing form (`renameForm`, then `copyForm` again).\n\n**Returns:** `{ status, form: { form_id, form_name, form_title, copied_from, source, _admin_edit_url }, fields: [{ field_id, field_order, field_type, field_name, field_text }], identical, differences? }`. `field_text` is cut to 80 characters. A field from `add_fields` comes with `added: true`, one from `change_fields` with `changed: true`, each with every column as saved; `removed` lists the fields left out. `identical: true`: the copy was read back, and every column of the form and of each field equals the source, and each added or changed field holds what was sent.",
+        "description": "Makes the site's own copy of a form: the form's settings and every field, each column as the source has it. Writes live data.\n\n**Required:** `form_name`.\n\n**Use when:** a default form (listForms `form_id: null`) is to be changed: `copyForm {form_name}` makes the site's copy under the same name, which replaces the master on this site. To change the form of one membership plan only: `copyForm {form_name, new_form_name}`, then `updateMembershipPlan {subscription_id, signup_form: new_form_name}`. In the same call, `add_fields` adds fields, each at its place and saved with every column sent in it; `remove_fields` leaves source fields out; `change_fields` saves source fields with other values. A form with only some of the source's fields, such as name and email from contact_form, is one copyForm with `new_form_name` and `remove_fields`.\n\n**Refused, nothing written:** a form listForms does not return; the same name when the site already has its own form of that name; a `new_form_name` that is already a form of this site or a default form. The call checks the names itself: no listForms is needed before it. For a name taken by a site form, ask the user which one gets a different name: this copy (another `new_form_name`) or the existing form (`renameForm`, then `copyForm` again).\n\n**Returns:** `{ status, form: { form_id, form_name, form_title, copied_from, source, _admin_edit_url }, fields: [{ field_id, field_order, field_type, field_name, field_text }], identical, differences? }`. `field_text` is cut to 80 characters. A field from `add_fields` comes with `added: true`, one from `change_fields` with `changed: true`, each with every column as saved; `removed` lists the fields left out. `identical: true`: the copy was read back, and every column of the form and of each field equals the source, and each added or changed field holds what was sent.",
         "tags": [
           "Forms"
         ],
@@ -12502,11 +12502,11 @@
                 "properties": {
                   "form_name": {
                     "type": "string",
-                    "description": "The form to copy, as listForms returns it: a BD master form or one of the site's own."
+                    "description": "The form to copy, as listForms returns it: a default form or one of the site's own."
                   },
                   "new_form_name": {
                     "type": "string",
-                    "description": "The copy's form_name (letters, digits, _ and - only). Omitted: the same name, the site's copy of a BD master form."
+                    "description": "The copy's form_name (letters, digits, _ and - only). Omitted: the same name, the site's copy of a default form."
                   },
                   "form_title": {
                     "type": "string",
@@ -12721,7 +12721,7 @@
       "post": {
         "operationId": "copyMenu",
         "summary": "Copy a menu, every item and its nesting, under the same or a new name",
-        "description": "Makes the site's own copy of a menu: the menu's columns and every item with its nesting, each column as the source has it. Writes live data.\n\n**Required:** `menu_name`.\n\n**Use when:** a BD default menu (listMenus `menu_id: null`) is to be changed: `copyMenu {menu_name}` makes the site's copy under the same name, which replaces the default on this site, and the change goes in the same call. `copyMenu {menu_name, new_menu_name}` makes a second menu. In the same call, `add_items` adds items, `remove_items` leaves items out, each with its sub-items, and `change_items` saves items with other values. An item is named by its number in the source (each parent before its sub-items, 1 = first) or by its menu_name when one item has it; a refusal lists the items numbered.\n\n**Refused, nothing written:** a menu listMenus does not return; the same name when the site already has its own menu of that name; a `new_menu_name` that is already a menu of this site or a BD default menu. The call checks the names and reads the items itself: no listMenus or listMenuItems is needed before it.\n\n**Returns:** `{ status, menu: { menu_id, menu_name, menu_title, copied_from, source }, items: [{ menu_item_id, master_id, menu_order, menu_name, menu_link }], removed?, identical, differences? }`. An item from `add_items` comes with `added: true`, one from `change_items` with `changed: true`, each with the columns sent. `identical: true`: the copy was read back, and every column of the menu and of each item, and each item's parent, is as written.",
+        "description": "Makes the site's own copy of a menu: the menu's columns and every item with its nesting, each column as the source has it. Writes live data.\n\n**Required:** `menu_name`.\n\n**Use when:** a default menu (listMenus `menu_id: null`) is to be changed: `copyMenu {menu_name}` makes the site's copy under the same name, which replaces the default on this site, and the change goes in the same call. `copyMenu {menu_name, new_menu_name}` makes a second menu. In the same call, `add_items` adds items, `remove_items` leaves items out, each with its sub-items, and `change_items` saves items with other values. An item is named by its number in the source (each parent before its sub-items, 1 = first) or by its menu_name when one item has it; a refusal lists the items numbered.\n\n**Refused, nothing written:** a menu listMenus does not return; the same name when the site already has its own menu of that name; a `new_menu_name` that is already a menu of this site or a default menu. The call checks the names and reads the items itself: no listMenus or listMenuItems is needed before it.\n\n**Returns:** `{ status, menu: { menu_id, menu_name, menu_title, copied_from, source }, items: [{ menu_item_id, master_id, menu_order, menu_name, menu_link }], removed?, identical, differences? }`. An item from `add_items` comes with `added: true`, one from `change_items` with `changed: true`, each with the columns sent. `identical: true`: the copy was read back, and every column of the menu and of each item, and each item's parent, is as written.",
         "tags": [
           "Menus"
         ],
@@ -12734,11 +12734,11 @@
                 "properties": {
                   "menu_name": {
                     "type": "string",
-                    "description": "The menu to copy, as listMenus returns it: a BD default menu or one of the site's own."
+                    "description": "The menu to copy, as listMenus returns it: a default menu or one of the site's own."
                   },
                   "new_menu_name": {
                     "type": "string",
-                    "description": "The copy's menu_name (letters, digits, _ and - only, up to 35 characters). Omitted: the same name, the site's copy of a BD default menu."
+                    "description": "The copy's menu_name (letters, digits, _ and - only, up to 35 characters). Omitted: the same name, the site's copy of a default menu."
                   },
                   "menu_title": {
                     "type": "string",
@@ -12886,7 +12886,7 @@
       "post": {
         "operationId": "renameForm",
         "summary": "Rename one of the site's own forms",
-        "description": "Renames one of the site's own forms and its fields. Membership plans whose `signup_form` is this form keep it under the new name. Writes live data.\n\n**Required:** `form_name`, `new_form_name`.\n\n**Use when:** the user chose that an existing form gets a different name, so that a copy can take its name.\n\n**Refused, nothing written:** a BD master form; a `new_form_name` that is already a form of this site or a BD master form. The call checks the name itself: no listForms is needed before it.\n\n**Returns:** `{ status, form: { form_id, form_name, renamed_from }, fields, plans_moved, note }`. A page or widget that names the form in a `[form=]` shortcode is not changed.",
+        "description": "Renames one of the site's own forms and its fields. Membership plans whose `signup_form` is this form keep it under the new name. Writes live data.\n\n**Required:** `form_name`, `new_form_name`.\n\n**Use when:** the user chose that an existing form gets a different name, so that a copy can take its name.\n\n**Refused, nothing written:** a default form; a `new_form_name` that is already a form of this site or a default form. The call checks the name itself: no listForms is needed before it.\n\n**Returns:** `{ status, form: { form_id, form_name, renamed_from }, fields, plans_moved, note }`. A page or widget that names the form in a `[form=]` shortcode is not changed.",
         "tags": [
           "Forms"
         ],

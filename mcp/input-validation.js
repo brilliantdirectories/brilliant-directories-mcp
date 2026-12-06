@@ -76,4 +76,9 @@ function acceptsUnknownParams(toolName, routingMode) {
   return routingMode === "inverse" || toolName === "updateDesignSettings";
 }
 
-module.exports = { coerceNumericString, jsonSchemaToZodShape, acceptsUnknownParams };
+// A read given a key it does not define would run unfiltered and answer a question that was not asked, so it refuses.
+function strictParams(z, toolName, shape) {
+  return /^(list|get|search)[A-Z]/.test(toolName) ? z.object(shape).strict(`Unknown parameter. The parameters of ${toolName}: ${Object.keys(shape).join(", ")}; send each at the top level of the arguments.`) : null;
+}
+
+module.exports = { coerceNumericString, jsonSchemaToZodShape, acceptsUnknownParams, strictParams };

@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.758] - 2026-12-05
+
+### Fixed
+- `list*`, `get*` and `search*` tools refuse a parameter they do not define and name the ones they take; before, it was dropped and the call ran unfiltered, answering another question.
+- `copyMenu` compares the read-back with values trimmed, as BD saves them; a menu whose code starts with spaces no longer reads as different.
+- `copyMenu` and `copyForm` take an entry of `remove_items` / `remove_fields` written as `{item}` / `{field}` as the item or field it names.
+- Rule: destructive actions: a part a copy leaves out is not a delete.
+- `deleteMenuItem` and `deleteFormField` are not destructive: the item or field is put back by creating it again.
+- Rule: List-first: a record the user names is looked up once, by one list call filtered by its name; BD's default (null id) cannot be deleted from a site, and no row means no such record: say so and stop.
+
+### Changed
+- Rule: Forms: a new Standard public form is one `copyForm` from `contact_form` with `remove_fields` and `add_fields`; the from-scratch recipe is for when the user asks for it.
+
 ## [6.59.757] - 2026-12-04
 
 ### Added

@@ -114,7 +114,7 @@ const {
 } = require("@modelcontextprotocol/sdk/types.js");
 const { getParseErrorMessage } = require("@modelcontextprotocol/sdk/server/zod-compat.js");
 const { z } = require("zod");
-const { jsonSchemaToZodShape, acceptsUnknownParams } = require("./input-validation.js");
+const { jsonSchemaToZodShape, acceptsUnknownParams, strictParams } = require("./input-validation.js");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -2979,7 +2979,7 @@ function dsfEditLine(hits) {
   if (hits.some((h) => h.page && h.field !== "content")) say.push("home page CSS, head, title: getWebPage include_code=1, then updateWebPage with the whole field");
   const m = hits.filter((h) => h.menu_item_id !== undefined);
   if (m.some((h) => h.menu_item_id !== null)) say.push("menu item: updateMenuItem {menu_item_id, menu_name or menu_link}");
-  if (m.some((h) => h.menu_item_id === null)) say.push("menu_item_id null: BD's default menu: copyMenu {menu_name: its menu, change_items: [{item: its menu_name, menu_name or menu_link}]} makes this site's own copy with the change");
+  if (m.some((h) => h.menu_item_id === null)) say.push("menu_item_id null: the default menu: copyMenu {menu_name: its menu, change_items: [{item: its menu_name, menu_name or menu_link}]} makes this site's own copy with the change");
   return say.join("; ");
 }
 
@@ -3285,7 +3285,7 @@ async function postTypeGroupFill(config, args) {
   let r = null;
   try { r = await makeRequest(config, "GET", `/api/v2/data_categories/get/${id}`, null, null); } catch { r = null; }
   const row = r && r.status === 200 && r.body && r.body.status === "success" ? (Array.isArray(r.body.message) ? r.body.message[0] : r.body.message) : null;
-  if (!row || typeof row !== "object" || !row.data_id) return `Not saved: post type ${id} could not be read, and saving ${Object.keys(args).filter((k) => PT_CODE_GROUPS.some((g) => g.includes(k))).join(", ")} without ${missing.join(", ")} would reset ${missing.join(", ")} to BD's default code.`;
+  if (!row || typeof row !== "object" || !row.data_id) return `Not saved: post type ${id} could not be read, and saving ${Object.keys(args).filter((k) => PT_CODE_GROUPS.some((g) => g.includes(k))).join(", ")} without ${missing.join(", ")} would reset ${missing.join(", ")} to the default code.`;
   for (const f of missing) if (typeof row[f] === "string") args[f] = row[f];
   return null;
 }
@@ -3297,11 +3297,11 @@ async function formFieldOnDefaultForm(config, args) {
   if (!name) return null;
   let r = null;
   try { r = await makeRequest(config, "GET", `/api/v2/form/get?property=form_name&property_value=${encodeURIComponent(name)}&limit=10`, null, null); } catch { r = null; }
-  if (!r || r.status !== 200 || !r.body || typeof r.body !== "object") return `Not saved: the form ${name} could not be read (${r ? "HTTP " + r.status : "no answer"}), so it is unknown whether it is BD's default form. Send this same call again.`;
+  if (!r || r.status !== 200 || !r.body || typeof r.body !== "object") return `Not saved: the form ${name} could not be read (${r ? "HTTP " + r.status : "no answer"}), so it is unknown whether it is the default form. Send this same call again.`;
   const rows = Array.isArray(r.body.message) ? r.body.message : [];
   const mine = rows.filter((x) => x && x.form_name === name);
   if (!mine.length || mine.some((x) => x.form_id)) return null;
-  return `Not saved: ${name} is BD's default form on this site (form_id is null). A field added to a default form replaces BD's fields in lists and emails and does not appear on the form itself. copyForm {form_name: "${name}", add_fields: [this field, with after_field]} makes the site's own copy, every field and setting, under the same name, with this field in place, in one call; to change one membership plan's form only, copyForm with new_form_name and the same add_fields, then updateMembershipPlan signup_form.`;
+  return `Not saved: ${name} is the default form on this site (form_id is null). A field added to a default form replaces BD's fields in lists and emails and does not appear on the form itself. copyForm {form_name: "${name}", add_fields: [this field, with after_field]} makes the site's own copy, every field and setting, under the same name, with this field in place, in one call; to change one membership plan's form only, copyForm with new_form_name and the same add_fields, then updateMembershipPlan signup_form.`;
 }
 
 // A guard that rewrote a replaced field (sanitising, class fixes) makes the planned undo stale: undo then covers what
@@ -3888,7 +3888,7 @@ async function widgetReplacePrepare(config, args) {
     row = r && r.status === 200 && r.body && r.body.status === "success" ? (Array.isArray(r.body.message) ? r.body.message[0] : r.body.message) : null;
   }
   if (!row || typeof row !== "object" || !row.widget_id) return { problems: [`Widget ${id} could not be read; replace needs the stored widget.`] };
-  if (udsYes(row.is_default)) return { problems: [`Widget ${id} is a BD default, not a site widget.`] };
+  if (udsYes(row.is_default)) return { problems: [`Widget ${id} is a default widget, not a site widget.`] };
   if (String(row.widget_name || "").trim().toLowerCase() === WC_CAS.toLowerCase()) return { problems: [WC_CAS_SAY] };
   const plan = dsfReplacePlan(row, args.replace, undefined, args);
   if (plan.problems) return plan;
@@ -8652,6 +8652,7 @@ async function _formAddFields(config, list, fields, src, removeList, changeList)
   const seq = fields.map((f) => ({ src: f }));
   const named = () => `The fields of "${src}", numbered: ${fields.map((s, k) => `${k + 1} ${s.field_name || "(no field_name)"}`).join(", ")}.`;
   const ref = (r) => {
+    if (r && typeof r === "object" && !Array.isArray(r)) r = r.field;
     if (typeof r === "number" || (typeof r === "string" && /^\d+$/.test(r.trim()))) { const n = Number(r); return n >= 1 && n <= fields.length ? n - 1 : -1; }
     const hits = typeof r === "string" && r.trim() ? fields.map((f, k) => (f.field_name === r.trim() ? k : -1)).filter((k) => k > -1) : [];
     return hits.length === 1 ? hits[0] : -1;
@@ -8729,7 +8730,7 @@ async function copyForm(config, args) {
     if (taken.form) return fail(`A form named "${dst}" already exists on this site (form_id ${taken.form.form_id}, "${taken.form.form_title}"). Ask the user one question with both choices: give this copy another name (send it as new_form_name), or rename the existing form "${dst}" (renameForm, then send this call again).`);
     const mTaken = await _formWithFields(config, dst, true);
     if (mTaken.error) return fail(mTaken.error + ". Send the same call again.");
-    if (mTaken.form) return fail(`"${dst}" is the name of a BD master form, and a site form with that name replaces it on this site. Ask the user for another new_form_name.`);
+    if (mTaken.form) return fail(`"${dst}" is the name of a default form, and a site form with that name replaces it on this site. Ask the user for another new_form_name.`);
   }
   const fr = await _formWrite(config, "POST", "/api/v2/form/create", _formCopyBody(source.form, Object.assign({ form_name: dst }, title ? { form_title: title } : {})));
   const rec = fr && fr.status === "success" ? (Array.isArray(fr.message) ? fr.message[0] : fr.message) : null;
@@ -8744,14 +8745,14 @@ async function copyForm(config, args) {
   const copy = await _formWithFields(config, dst, false);
   const out = {
     status: failed.length ? "partial" : "success",
-    form: { form_id: Number(rec.form_id), form_name: dst, form_title: title || source.form.form_title, copied_from: src, source: site.form ? "site form" : "BD master form" },
+    form: { form_id: Number(rec.form_id), form_name: dst, form_title: title || source.form.form_title, copied_from: src, source: site.form ? "site form" : "default form" },
     fields: copy.fields ? copy.fields.map((f, i) => (seq[i] && (seq[i].add || seq[i].set) ? Object.assign(Object.fromEntries(Object.entries(f).filter(([k, v]) => v !== null && !["form_name", "revision_timestamp", "tablesExists", "is_default"].includes(k))), { field_id: Number(f.field_id), field_order: Number(f.field_order) }, seq[i].add ? { added: true } : { changed: true }) : { field_id: Number(f.field_id), field_order: Number(f.field_order), field_type: f.field_type, field_name: f.field_name, field_text: String(f.field_text ?? "").slice(0, 80) })) : null,
   };
   if (seq.length < source.fields.length + plan.added) out.removed = source.fields.filter((f) => !seq.some((s) => s.src === f)).map((f) => f.field_name || f.field_type);
   if (copy.error || !copy.form) out.message = "The copy was written but could not be read back.";
   else { const d = _formCopyDiff(source, copy, !!title, seq); out.identical = d.length === 0; if (d.length) out.differences = d; }
   if (failed.length) out.failed = failed;
-  if (dst === src) out.note = `This site now uses its own "${dst}" in place of BD's master form.`;
+  if (dst === src) out.note = `This site now uses its own "${dst}" in place of the default form.`;
   return out;
 }
 
@@ -8765,11 +8766,11 @@ async function renameForm(config, args) {
   if (from === to) return fail("new_form_name is the form's current name.");
   const cur = await _formWithFields(config, from, false);
   if (cur.error) return fail(cur.error + ". Send the same call again.");
-  if (!cur.form) return fail(`"${from}" is not one of this site's own forms. A BD master form keeps its name; copyForm makes the site's copy of it.`);
+  if (!cur.form) return fail(`"${from}" is not one of this site's own forms. A default form keeps its name; copyForm makes the site's copy of it.`);
   for (const def of [false, true]) {
     const t = await _formWithFields(config, to, def);
     if (t.error) return fail(t.error + ". Send the same call again.");
-    if (t.form) return fail(`"${to}" is already the name of ${def ? "a BD master form" : "a form of this site"}. Ask the user for another name.`);
+    if (t.form) return fail(`"${to}" is already the name of ${def ? "a default form" : "a form of this site"}. Ask the user for another name.`);
   }
   const mb = _sbBody(await makeRequest(config, "GET", "/api/v2/users_meta/get", { property: ["database", "key", "value"], property_value: ["subscription_types", "signup_form", from], property_operator: ["=", "=", "="], limit: 100 }, null));
   const plans = mb && mb.status === "success" && Array.isArray(mb.message) ? mb.message.filter((m) => m && m.value === from).map((m) => String(m.database_id)) : [];
@@ -8813,7 +8814,7 @@ async function _menuWithItems(config, name, isDefault) {
   if (!menu) return { menu: null };
   const id = isDefault ? menu.default_menu_id : menu.menu_id;
   const idCol = isDefault ? "default_menu_item_id" : "menu_item_id";
-  const old = `this site's BD version reads BD's default menu "${name}" without its ids, so it cannot be copied through the API yet`;
+  const old = `this site's version reads the default menu "${name}" without its ids, so it cannot be copied through the API yet`;
   if (!id) return { error: old };
   const rows = await read("/api/v2/menu_items/get", "menu_id", String(id), 250);
   if (!rows) return { error: `could not read the items of "${name}" (up to 250)` };
@@ -8845,6 +8846,7 @@ function _menuPlan(items, addList, removeList, changeList, src) {
   const label = (r) => String(r.menu_name || "").trim();
   const named = () => `The items of "${src}", numbered: ${items.map((it, k) => `${k + 1} ${label(it.row).slice(0, 40) || "(no menu_name)"}${it.parent > -1 ? ` (in ${it.parent + 1})` : ""}`).join(", ")}.`;
   const ref = (r) => {
+    if (r && typeof r === "object" && !Array.isArray(r)) r = r.item;
     if (typeof r === "number" || (typeof r === "string" && /^\d+$/.test(r.trim()))) { const n = Number(r); return n >= 1 && n <= items.length ? n - 1 : -1; }
     const hits = typeof r === "string" && r.trim() ? items.map((it, k) => (label(it.row) === r.trim() ? k : -1)).filter((k) => k > -1) : [];
     return hits.length === 1 ? hits[0] : -1;
@@ -8887,6 +8889,7 @@ function _menuPlan(items, addList, removeList, changeList, src) {
 }
 
 // Synthetic tool: copyMenu — the site's copy of a menu, the menu's columns and every item with its nesting, under the same or a new name.
+// The read-back compares values trimmed: BD trims each value it saves.
 async function copyMenu(config, args) {
   const fail = (message) => ({ status: "error", message: "Nothing was written. " + message });
   const src = typeof args.menu_name === "string" ? args.menu_name.trim() : "";
@@ -8909,7 +8912,7 @@ async function copyMenu(config, args) {
     if (taken.error) return fail(taken.error + ". Send the same call again.");
     if (taken.menu) return fail(`A menu named "${dst}" already exists on this site (menu_id ${taken.menu.menu_id}, "${taken.menu.menu_title}"). Ask the user for another new_menu_name.`);
     const mTaken = await _menuWithItems(config, dst, true);
-    if (mTaken.menu || /without its ids/.test(mTaken.error || "")) return fail(`"${dst}" is the name of a BD default menu, and a site menu with that name replaces it on this site. Ask the user for another new_menu_name.`);
+    if (mTaken.menu || /without its ids/.test(mTaken.error || "")) return fail(`"${dst}" is the name of a default menu, and a site menu with that name replaces it on this site. Ask the user for another new_menu_name.`);
     if (mTaken.error) return fail(mTaken.error + ". Send the same call again.");
   }
   const fr = await _formWrite(config, "POST", "/api/v2/menus/create", Object.assign(_menuCols(source.menu), { menu_name: dst }, title ? { menu_title: title } : {}));
@@ -8934,7 +8937,7 @@ async function copyMenu(config, args) {
   const copy = await _menuWithItems(config, dst, false);
   const out = {
     status: failed.length ? "partial" : "success",
-    menu: { menu_id: Number(rec.menu_id), menu_name: dst, menu_title: title || source.menu.menu_title, copied_from: src, source: site.menu ? "site menu" : "BD default menu" },
+    menu: { menu_id: Number(rec.menu_id), menu_name: dst, menu_title: title || source.menu.menu_title, copied_from: src, source: site.menu ? "site menu" : "default menu" },
     items: copy.items ? copy.items.map((x, i) => {
       const r = x.row, s = seq[i] || {};
       const o = { menu_item_id: Number(r.menu_item_id), master_id: Number(r.master_id) || 0, menu_order: Number(r.menu_order), menu_name: String(r.menu_name ?? "").slice(0, 80), menu_link: r.menu_link };
@@ -8946,21 +8949,21 @@ async function copyMenu(config, args) {
   if (copy.error || !copy.menu) out.message = "The copy was written but could not be read back.";
   else {
     const d = [];
-    for (const [k, v] of Object.entries(_menuCols(source.menu))) if (!(title && k === "menu_title") && k !== "menu_name" && String(v) !== String(copy.menu[k] ?? "")) d.push(`menu ${k}`);
+    for (const [k, v] of Object.entries(_menuCols(source.menu))) if (!(title && k === "menu_title") && k !== "menu_name" && String(v).trim() !== String(copy.menu[k] ?? "").trim()) d.push(`menu ${k}`);
     if (seq.length !== copy.items.length) d.push(`${seq.length} items written, ${copy.items.length} in the copy`);
     seq.forEach((s, i) => {
       const c = copy.items[i];
       if (!c) return;
       const lab = `${s.add ? "added item" : "item"} ${i + 1} (${String((s.add || s.src).menu_name || "").slice(0, 30)})`;
       if (c.parent !== s.parent) d.push(`${lab} parent`);
-      for (const [k, v] of Object.entries(s.add || Object.assign(_menuCols(s.src), s.set || {}))) if (String(v) !== String(c.row[k] ?? "")) d.push(`${lab} ${k}`);
+      for (const [k, v] of Object.entries(s.add || Object.assign(_menuCols(s.src), s.set || {}))) if (String(v).trim() !== String(c.row[k] ?? "").trim()) d.push(`${lab} ${k}`);
       if (!plan.renumber && s.src && String(s.src.menu_order) !== String(c.row.menu_order)) d.push(`${lab} menu_order`);
     });
     out.identical = d.length === 0;
     if (d.length) out.differences = d;
   }
   if (failed.length) out.failed = failed;
-  if (dst === src) out.note = `This site now uses its own "${dst}" in place of BD's default menu.`;
+  if (dst === src) out.note = `This site now uses its own "${dst}" in place of the default menu.`;
   const refresh = await autoRefreshCache(config, "menus");
   out.cache_refresh = refresh.scheduled ? "scheduled" : refresh.ok ? "done" : `failed: ${refresh.message}. Call refreshSiteCache with scope menus.`;
   return out;
@@ -8991,7 +8994,7 @@ async function _checkPlanDashboardArgs(domain, apiKey, args) {
     const fm = String(args.signup_form).trim();
     const found = fm === "" ? false : await _formExists(domain, apiKey, fm);
     if (found === null) return `Not changed: could not check that "${fm}" is a form of this site (BD did not answer). Send the same call again.`;
-    if (!found) return `Not changed: signup_form takes the exact form_name of a form listForms returns (the site's own or a BD master form); "${fm}" is not one.`;
+    if (!found) return `Not changed: signup_form takes the exact form_name of a form listForms returns (the site's own or a default form); "${fm}" is not one.`;
     args.signup_form = fm;
   }
   for (const side of ["header", "footer"]) {
@@ -11257,7 +11260,7 @@ async function main() {
   for (const tool of tools) {
     const shape = jsonSchemaToZodShape(z, tool.inputSchema.properties, new Set(tool.inputSchema.required || []), tool.name.startsWith("create"));
     const routingMode = EAV_ROUTES[tool.name] && EAV_ROUTES[tool.name].routingMode;
-    inputValidators[tool.name] = acceptsUnknownParams(tool.name, routingMode) ? z.object(shape).passthrough() : z.object(shape);
+    inputValidators[tool.name] = acceptsUnknownParams(tool.name, routingMode) ? z.object(shape).passthrough() : strictParams(z, tool.name, shape) || z.object(shape);
   }
 
   // Call tool
