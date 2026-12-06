@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.759] - 2026-12-06
+
+### Changed
+- Delete tool descriptions: "The API keeps no copy: only a client's own undo restores it." in place of "Permanently delete … cannot be undone via API … not recoverable", so a client whose undo restores a delete does not tell the user it cannot be restored.
+- Rule: destructive actions: a client with its own undo says what that undo restores; with no undo, the record cannot be restored.
+
 ## [6.59.758] - 2026-12-05
 
 ### Fixed

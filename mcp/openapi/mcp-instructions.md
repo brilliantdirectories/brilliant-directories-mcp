@@ -75,7 +75,7 @@ If a tool you need from this lookup is missing from your loaded `tools/list`, th
 
 1. **Never silent-destructive.** Never choose the destructive path to make work feel cleaner. "Fix these pages" / "make them better" / "improve" / "clean up" are UPDATE requests, not delete-and-recreate requests.
 
-2. **User requested explicitly? Warn before firing.** Quote what will be destroyed, tell the user whether it can be restored (the API cannot restore it; a client with its own undo says what its undo restores), and get explicit go-ahead. Example: "Deleting these 5 pages will also leave orphan users_meta rows that I'll need to clean up surgically after. This cannot be undone through the API. Confirm delete+cleanup, or would you rather I update them in place?"
+2. **User requested explicitly? Warn before firing.** Quote what will be destroyed, tell the user whether it can be restored (the API keeps no copy: a client with its own undo says what that undo restores; with no undo, it cannot be restored), and get explicit go-ahead. Example: "Deleting these 5 pages will also leave orphan users_meta rows that I'll need to clean up surgically after. This cannot be undone through the API. Confirm delete+cleanup, or would you rather I update them in place?"
 
 3. **Update genuinely cannot reach the target state?** Last-resort path: explain specifically what update can't do (wrong `data_type` on a post that BD won't change; structural change the resource doesn't support), propose delete+recreate, get confirmation, warn about undoability, THEN execute.
 
