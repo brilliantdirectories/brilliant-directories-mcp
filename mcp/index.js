@@ -8653,7 +8653,7 @@ async function _formAddFields(config, list, fields, src, removeList, changeList)
   const named = () => `The fields of "${src}", numbered: ${fields.map((s, k) => `${k + 1} ${s.field_name || "(no field_name)"}${String(s.field_text || "").trim() ? ` "${String(s.field_text).trim()}"` : ""}`).join(", ")}.`;
   // A field is named by field_name, else by its label as the form shows it (field_text), so no read is needed first.
   const ref = (r) => {
-    if (r && typeof r === "object" && !Array.isArray(r)) r = r.field;
+    if (r && typeof r === "object" && !Array.isArray(r)) r = r.field ?? r.field_name ?? r.field_text;
     if (typeof r === "number" || (typeof r === "string" && /^\d+$/.test(r.trim()))) { const n = Number(r); return n >= 1 && n <= fields.length ? n - 1 : -1; }
     if (typeof r !== "string" || !r.trim()) return -1;
     const t = r.trim();

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.766] - 2026-12-07
+
+### Fixed
+- `copyForm` `remove_fields`: an entry sent as `{ "field_name": "phone" }` or `{ "field_text": "Phone" }` names that field (only `{ "field": … }` did).
+
+### Changed
+- List-first rule: a site row's `has_default` says whether it is the site's copy of a default (true) or has no default (false).
+
 ## [6.59.765] - 2026-12-06
 
 ### Changed
