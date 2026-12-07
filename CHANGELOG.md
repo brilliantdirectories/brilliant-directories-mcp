@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.768] - 2026-12-07
+
+### Fixed
+- `listForms`, `listMenus`, `listWidgets` keep `has_default` on site rows (it was dropped).
+
+### Changed
+- Pre-check rule: no pre-check before `createWebPage`, `copyForm`, `copyMenu` or `createWidget` with `copy_of`; each refuses a name already in use, with nothing written.
+- Writes of any kind of record that refer to each other only by a name you choose are sent as parallel calls in one response.
+
 ## [6.59.767] - 2026-12-07
 
 ### Changed

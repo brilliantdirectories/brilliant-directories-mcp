@@ -6489,7 +6489,7 @@ const WIDGET_LEAN_INCLUDE_FLAGS = ["include_code"];
 const WIDGET_CODE_BUNDLE = ["widget_data", "widget_style", "widget_javascript"];
 const WIDGET_LEAN_ALWAYS_KEEP = [
   "widget_id", "widget_name", "widget_type", "short_code",
-  "date_updated", "revision_timestamp", "is_default",
+  "date_updated", "revision_timestamp", "is_default", "has_default",
   "widget_data", "widget_style", "widget_javascript",
   "tablesExists",
 ];
@@ -6767,7 +6767,7 @@ const FORM_LEAN_INCLUDE_FLAGS = [];
 const FORM_ALWAYS_KEEP = [
   "form_id", "form_name", "form_title", "form_table", "form_action_type",
   "form_target", "form_email_on", "form_url", "form_success_message",
-  "label_to_placeholder", "revision_timestamp",
+  "label_to_placeholder", "revision_timestamp", "has_default",
 ];
 const FORM_READ_TOOLS = new Set(["listForms", "getForm"]);
 
@@ -6849,7 +6849,7 @@ function applyFormFieldLean(body, includeFlags) {
 
 const MENU_LEAN_INCLUDE_FLAGS = ["include_extras"];
 const MENU_ALWAYS_KEEP = [
-  "menu_id", "menu_name", "menu_title", "revision_timestamp", "tablesExists",
+  "menu_id", "menu_name", "menu_title", "revision_timestamp", "tablesExists", "has_default",
 ];
 const MENU_READ_TOOLS = new Set(["listMenus", "getMenu"]);
 
