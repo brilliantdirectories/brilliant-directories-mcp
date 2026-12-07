@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.771] - 2026-12-07
+
+### Added
+- `searchByName`: one read-only lookup of the name a user wrote across menus, forms, widgets, sidebars, pages, email templates and membership plans. Exact name or title match ignoring case, also without a last kind word; a last kind word keeps that kind; `similar` when nothing matches; `not_checked` per kind the key cannot read.
+
+### Changed
+- Rule: List-first: a named menu, form, widget, sidebar, page, email template or membership plan is looked up with one `searchByName` call.
+
 ## [6.59.770] - 2026-12-07
 
 ### Changed

@@ -8894,6 +8894,74 @@ function _menuPlan(items, addList, removeList, changeList, src) {
 
 // Synthetic tool: copyMenu — the site's copy of a menu, the menu's columns and every item with its nesting, under the same or a new name.
 // The read-back compares values trimmed: BD trims each value it saves.
+const NAME_LOOKUP_KINDS = [
+  { kind: "menu", path: "/api/v2/menus/get", op: "like", id: "menu_id", name: "menu_name", title: "menu_title" },
+  { kind: "form", path: "/api/v2/form/get", op: "like", id: "form_id", name: "form_name", title: "form_title" },
+  { kind: "widget", path: "/api/v2/data_widgets/get", op: "like", id: "widget_id", name: "widget_name", title: null },
+  { kind: "sidebar", path: "/api/v2/sidebars/get", op: "like", id: "sidebar_id", name: "name", title: null },
+  { kind: "page", path: "/api/v2/list_seo/get", op: "contains", id: "seo_id", name: "filename", title: "title" },
+  { kind: "email template", path: "/api/v2/email_templates/get", op: "contains", id: "email_id", name: "email_name", title: "email_subject" },
+  { kind: "membership plan", path: "/api/v2/subscription_types/get", op: "contains", id: "subscription_id", name: "subscription_name", title: null },
+];
+
+// One lookup of a name the user wrote across the kinds above. like (merged default models) and contains
+// match case-insensitively on site rows and defaults alike; eq and in do not, so exact matching is done here.
+async function searchByName(config, args) {
+  const raw = typeof args.name === "string" ? args.name.trim().replace(/\s+/g, " ") : "";
+  if (!raw) return { status: "error", message: "name is required: the user's words for the record." };
+  const tail = raw.match(/^(.+?)\s+(menu|form|widget|sidebar|page|email template|template|email|membership plan|plan)$/i);
+  const kindWord = tail ? ({ template: "email template", email: "email template", plan: "membership plan" })[tail[2].toLowerCase()] || tail[2].toLowerCase() : null;
+  const words = tail ? [raw, tail[1]] : [raw];
+  const norm = (v) => String(v ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+  const wanted = new Set(words.map(norm));
+  const get = async (k, col, op, val) => {
+    try {
+      const b = _sbBody(await makeRequest(config, "GET", k.path, { property: col, property_value: val, property_operator: op, limit: 20 }, null));
+      if (b && b.status === "success" && Array.isArray(b.message)) return { rows: b.message, cut: Number(b.total) > b.message.length };
+      if (b && b.status === "error" && / not found$/.test(String(b.message))) return { rows: [] };
+      return { error: String((b && b.message) || "no answer") };
+    } catch (e) {
+      return { error: String((e && e.message) || e) };
+    }
+  };
+  const matches = [], similar = [], errors = {}, seen = new Set();
+  await Promise.all(NAME_LOOKUP_KINDS.map(async (k) => {
+    for (const col of k.title ? [k.title, k.name] : [k.name]) {
+      const r = await get(k, col, k.op, words[words.length - 1]);
+      if (r.error) { errors[k.kind] = r.error; return; }
+      const rows = r.rows;
+      if (r.cut && !words.some((w) => w.includes(","))) {
+        const x = await get(k, col, "in", words.join(","));
+        if (x.rows) rows.push(...x.rows);
+      }
+      for (const row of rows) {
+        const id = row[k.id] == null || row[k.id] === "" ? null : Number(row[k.id]);
+        const key = k.kind + ":" + (id === null ? "d:" + row[k.name] : id);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const o = { kind: k.kind, id, name: row[k.name] };
+        if (k.title) o.title = row[k.title];
+        if (row.is_default !== undefined) o.is_default = row.is_default === true || String(row.is_default) === "1" || row.is_default === "true";
+        if (row.has_default !== undefined) o.has_default = row.has_default === true;
+        (wanted.has(norm(row[k.name])) || (k.title && wanted.has(norm(row[k.title]))) ? matches : similar).push(o);
+      }
+    }
+  }));
+  const out = { status: "success", name: raw };
+  const own = kindWord ? matches.filter((m) => m.kind === kindWord) : [];
+  out.matches = own.length ? own : matches;
+  const kinds = [...new Set(out.matches.map((m) => m.kind))];
+  if (!out.matches.length) {
+    out.similar = similar.sort((a, b) => String(a.title || a.name).length - String(b.title || b.name).length).slice(0, 5);
+    const looked = NAME_LOOKUP_KINDS.filter((k) => !errors[k.kind]).map((k) => k.kind);
+    out.message = `No ${looked.length > 1 ? looked.slice(0, -1).join(", ") + " or " + looked[looked.length - 1] : looked[0] || "record"} on this site is named "${raw}".` + (out.similar.length ? " similar holds records whose name contains the words." : "");
+  } else if (kinds.length > 1) {
+    out.message = `"${raw}" names a ${kinds.join(" and a ")}: ask the user which one.`;
+  }
+  if (Object.keys(errors).length) out.not_checked = errors;
+  return out;
+}
+
 async function copyMenu(config, args) {
   const fail = (message) => ({ status: "error", message: "Nothing was written. " + message });
   const src = typeof args.menu_name === "string" ? args.menu_name.trim() : "";
@@ -11328,6 +11396,11 @@ async function main() {
         content: [{ type: "text", text: JSON.stringify(done, null, 2) }],
         isError: done.status === "error",
       };
+    }
+
+    if (name === "searchByName") {
+      const found = await searchByName(config, args || {});
+      return { content: [{ type: "text", text: JSON.stringify(found) }], isError: found.status === "error" };
     }
 
     if (name === "copyMenu") {
