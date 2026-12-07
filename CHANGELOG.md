@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.770] - 2026-12-07
+
+### Changed
+- Form recipe: a copy of `contact_form` keeps `user_consent_gdpr`, `security_recaptcha`, `bd_hpc` and the submit button unless the user names that field.
+
 ## [6.59.769] - 2026-12-07
 
 ### Changed
