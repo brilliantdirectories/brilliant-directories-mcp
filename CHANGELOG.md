@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.773] - 2026-12-07
+
+### Added
+- `searchByName` also finds single image posts (post_filename, post_title) and multi image posts (group_filename, group_name); a last word email, template, plan or post picks every kind ending in it.
+
 ## [6.59.772] - 2026-12-07
 
 ### Fixed

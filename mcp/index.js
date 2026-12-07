@@ -8902,6 +8902,8 @@ const NAME_LOOKUP_KINDS = [
   { kind: "page", path: "/api/v2/list_seo/get", op: "contains", id: "seo_id", name: "filename", title: "title" },
   { kind: "email template", path: "/api/v2/email_templates/get", op: "contains", id: "email_id", name: "email_name", title: "email_subject" },
   { kind: "membership plan", path: "/api/v2/subscription_types/get", op: "contains", id: "subscription_id", name: "subscription_name", title: null },
+  { kind: "single image post", path: "/api/v2/data_posts/get", op: "contains", id: "post_id", name: "post_filename", title: "post_title" },
+  { kind: "multi image post", path: "/api/v2/users_portfolio_groups/get", op: "contains", id: "group_id", name: "group_filename", title: "group_name" },
 ];
 
 // One lookup of a name the user wrote across the kinds above. like (merged default models) and contains
@@ -8909,8 +8911,8 @@ const NAME_LOOKUP_KINDS = [
 async function searchByName(config, args) {
   const raw = typeof args.name === "string" ? args.name.trim().replace(/\s+/g, " ") : "";
   if (!raw) return { status: "error", message: "name is required: the user's words for the record." };
-  const tail = raw.match(/^(.+?)\s+(menu|form|widget|sidebar|page|email template|template|email|membership plan|plan)$/i);
-  const kindWord = tail ? ({ template: "email template", email: "email template", plan: "membership plan" })[tail[2].toLowerCase()] || tail[2].toLowerCase() : null;
+  const tail = raw.match(/^(.+?)\s+(menu|form|widget|sidebar|page|email template|template|email|membership plan|plan|single image post|multi image post|post)$/i);
+  const kindWord = tail ? (tail[2].toLowerCase() === "email" ? "email template" : tail[2].toLowerCase()) : null;
   const words = tail ? [raw, tail[1]] : [raw];
   const norm = (v) => String(v ?? "").trim().replace(/\s+/g, " ").toLowerCase();
   const wanted = new Set(words.map(norm));
@@ -8949,7 +8951,7 @@ async function searchByName(config, args) {
     }
   }));
   const out = { status: "success", name: raw };
-  const own = kindWord ? matches.filter((m) => m.kind === kindWord) : [];
+  const own = kindWord ? matches.filter((m) => m.kind === kindWord || m.kind.endsWith(" " + kindWord)) : [];
   out.matches = own.length ? own : matches;
   const kinds = [...new Set(out.matches.map((m) => m.kind))];
   if (!out.matches.length) {
