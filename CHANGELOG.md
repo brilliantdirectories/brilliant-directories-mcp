@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.769] - 2026-12-07
+
+### Changed
+- Form recipe: a copy of the default `contact_form` is sent with no `listForms` or `listFormFields` call first.
+
 ## [6.59.768] - 2026-12-07
 
 ### Fixed
