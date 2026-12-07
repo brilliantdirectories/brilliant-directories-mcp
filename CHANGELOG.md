@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.767] - 2026-12-07
+
+### Changed
+- `createForm` description: it makes a form with no fields; a new public form with some of `contact_form`'s fields is one `copyForm` call with `remove_fields`.
+
 ## [6.59.766] - 2026-12-07
 
 ### Fixed
