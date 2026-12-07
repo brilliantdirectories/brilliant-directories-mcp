@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.772] - 2026-12-07
+
+### Fixed
+- `searchByName`: a key whose menu, form, widget and sidebar lists refuse `like` without a wildcard is searched with `contains`, so those kinds are checked.
+
 ## [6.59.771] - 2026-12-07
 
 ### Added

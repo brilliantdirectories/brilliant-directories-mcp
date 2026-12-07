@@ -8919,7 +8919,7 @@ async function searchByName(config, args) {
       const b = _sbBody(await makeRequest(config, "GET", k.path, { property: col, property_value: val, property_operator: op, limit: 20 }, null));
       if (b && b.status === "success" && Array.isArray(b.message)) return { rows: b.message, cut: Number(b.total) > b.message.length };
       if (b && b.status === "error" && / not found$/.test(String(b.message))) return { rows: [] };
-      return { error: String((b && b.message) || "no answer") };
+      return { error: String((b && (b.errors ? b.errors.join(" ") : b.message)) || "no answer") };
     } catch (e) {
       return { error: String((e && e.message) || e) };
     }
@@ -8927,7 +8927,8 @@ async function searchByName(config, args) {
   const matches = [], similar = [], errors = {}, seen = new Set();
   await Promise.all(NAME_LOOKUP_KINDS.map(async (k) => {
     for (const col of k.title ? [k.title, k.name] : [k.name]) {
-      const r = await get(k, col, k.op, words[words.length - 1]);
+      let r = await get(k, col, k.op, words[words.length - 1]);
+      if (r.error && r.error.indexOf("requires a SQL wildcard") > -1) r = await get(k, col, "contains", words[words.length - 1]);
       if (r.error) { errors[k.kind] = r.error; return; }
       const rows = r.rows;
       if (r.cut && !words.some((w) => w.includes(","))) {
