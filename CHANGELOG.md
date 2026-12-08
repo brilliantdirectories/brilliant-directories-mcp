@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.783] - 2026-12-07
+
+### Added
+- `searchByName` takes `english_name`: the record's words in English for words in another language; both are searched in the same call.
+
+### Fixed
+- `searchByName`: a default is not scored beside the site's own copy of it, so the copy can be `closest`.
+
+### Changed
+- Rule: List-first: `english_name` replaces the second search in English.
+
 ## [6.59.782] - 2026-12-07
 
 ### Fixed

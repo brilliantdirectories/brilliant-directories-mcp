@@ -8943,11 +8943,12 @@ function _nameScore(user, rec) {
 async function searchByName(config, args) {
   const raw = typeof args.name === "string" ? args.name.trim().replace(/\s+/g, " ") : "";
   if (!raw) return { status: "error", message: "name is required: the user's words for the record." };
-  const tail = raw.match(KIND_WORD_RE);
+  const alt = typeof args.english_name === "string" ? args.english_name.trim().replace(/\s+/g, " ") : "";
+  const forms = (alt && alt.toLowerCase() !== raw.toLowerCase() ? [raw, alt] : [raw]).map((v) => { const t = v.match(KIND_WORD_RE); return { full: v, base: t ? v.slice(0, t.index) : v, kind: t ? NAME_KIND_WORDS[t[1].toLowerCase()] : "" }; });
   const named = typeof args.kind === "string" && args.kind.trim() ? NAME_KIND_WORDS[args.kind.trim().toLowerCase()] : "";
   if (named === undefined) return { status: "error", message: `kind is one of: ${NAME_LOOKUP_KINDS.map((k) => k.kind).join(", ")}, post.` };
-  const kindWords = [named, tail ? NAME_KIND_WORDS[tail[1].toLowerCase()] : ""].filter(Boolean);
-  const words = tail ? [raw, raw.slice(0, tail.index)] : [raw];
+  const kindWords = [named].concat(forms.map((f) => f.kind)).filter(Boolean);
+  const words = forms.flatMap((f) => (f.base === f.full ? [f.full] : [f.full, f.base]));
   const norm = (v) => String(v ?? "").trim().replace(/\s+/g, " ").toLowerCase();
   const wanted = new Set(words.map(norm));
   const hit = (v) => v != null && (wanted.has(norm(v)) || wanted.has(norm(String(v).replace(KIND_WORD_RE, ""))));
@@ -8982,10 +8983,11 @@ async function searchByName(config, args) {
   };
   await Promise.all(NAME_LOOKUP_KINDS.map(async (k) => {
     for (const col of [k.nickname, k.title, k.name].filter(Boolean)) {
-      const r = await find(k, col, words[words.length - 1], 20);
-      if (r.error) { errors[k.kind] = r.error; return; }
-      const rows = r.rows;
-      if (r.cut && !words.some((w) => w.includes(","))) {
+      const rs = await Promise.all(forms.map((f) => find(k, col, f.base, 20)));
+      const bad = rs.find((r) => r.error);
+      if (bad) { errors[k.kind] = String(bad.error); return; }
+      const rows = [].concat(...rs.map((r) => r.rows));
+      if (rs.some((r) => r.cut) && !words.some((w) => w.includes(","))) {
         const x = await get(k, col, "in", words.join(","), 20);
         if (x.rows) rows.push(...x.rows);
       }
@@ -8996,13 +8998,14 @@ async function searchByName(config, args) {
   out.matches = matches.filter(ofKind);
   const kinds = [...new Set(out.matches.map((m) => m.kind))];
   if (!out.matches.length) {
-    const user = _nameTokens(words[words.length - 1]);
-    const probe = user.filter((t) => t.length >= 3).sort((a, b) => b.length - a.length).slice(0, 2);
+    const users = forms.map((f) => _nameTokens(f.base));
+    const probe = [...new Set(users.flat())].filter((t) => t.length >= 3).sort((a, b) => b.length - a.length).slice(0, 2 * forms.length);
     await Promise.all(NAME_LOOKUP_KINDS.filter((k) => !errors[k.kind] && ofKind(k)).map(async (k) => {
       if (k.whole) { for (const r of await Promise.all([get(k, null, null, null, 100), k.op === "like" ? get(k, "is_default", "eq", "true", 100) : { rows: [] }])) for (const row of r.rows || []) take(k, row, false); return; }
       for (const col of [k.nickname, k.title || k.name].filter(Boolean)) for (const t of probe) { const r = await find(k, col, t, 20); for (const row of r.rows || []) take(k, row, false); }
     }));
-    const scored = [...others.values()].filter(ofKind).map((o) => Object.assign(o, { score: Math.max(_nameScore(user, _nameTokens(o.name)), _nameScore(user, _nameTokens(o.title)), _nameScore(user, _nameTokens(o.nickname))) }));
+    const owned = new Set([...others.values()].concat(matches).filter((o) => o.id !== null).map((o) => o.kind + ":" + norm(o.name)));
+    const scored = [...others.values()].filter((o) => ofKind(o) && !(o.id === null && owned.has(o.kind + ":" + norm(o.name)))).map((o) => Object.assign(o, { score: Math.max(...users.map((u) => Math.max(_nameScore(u, _nameTokens(o.name)), _nameScore(u, _nameTokens(o.title)), _nameScore(u, _nameTokens(o.nickname))))) }));
     const near = scored.filter((o) => o.score >= 0.5).sort((a, b) => b.score - a.score);
     if (near.length && near[0].score >= 0.8 && (near.length === 1 || near[1].score <= near[0].score - 0.15)) out.closest = near[0];
     out.similar = matches.map((m) => Object.assign(m, { score: 1 })).concat(near).slice(0, 5);
