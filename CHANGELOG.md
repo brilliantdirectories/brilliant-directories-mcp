@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.775] - 2026-12-07
+
+### Changed
+- Rule: List-first: `has_default` is named for menus, forms, widgets and sidebars only; two kinds are read from `matches`, not from `message`; a kind in `not_checked` is never reported as having no record.
+
 ## [6.59.774] - 2026-12-07
 
 ### Added
