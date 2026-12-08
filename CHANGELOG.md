@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.784] - 2026-12-07
+
+### Fixed
+- `searchByName`: when the words end in a kind word, `closest` and the scored `similar` records are of that kind only; `kind` still widens the exact search.
+
 ## [6.59.783] - 2026-12-07
 
 ### Added

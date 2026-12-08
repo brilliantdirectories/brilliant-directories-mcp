@@ -8953,6 +8953,8 @@ async function searchByName(config, args) {
   const wanted = new Set(words.map(norm));
   const hit = (v) => v != null && (wanted.has(norm(v)) || wanted.has(norm(String(v).replace(KIND_WORD_RE, ""))));
   const ofKind = (m) => !kindWords.length || kindWords.some((k) => m.kind === k || m.kind.endsWith(" " + k));
+  const written = forms.map((f) => f.kind).filter(Boolean);
+  const ofWritten = (m) => !written.length || written.some((k) => m.kind === k || m.kind.endsWith(" " + k));
   const get = async (k, col, op, val, limit) => {
     try {
       const q = col ? { property: col, property_value: val, property_operator: op, limit } : { limit };
@@ -9006,7 +9008,7 @@ async function searchByName(config, args) {
     }));
     const owned = new Set([...others.values()].concat(matches).filter((o) => o.id !== null).map((o) => o.kind + ":" + norm(o.name)));
     const scored = [...others.values()].filter((o) => ofKind(o) && !(o.id === null && owned.has(o.kind + ":" + norm(o.name)))).map((o) => Object.assign(o, { score: Math.max(...users.map((u) => Math.max(_nameScore(u, _nameTokens(o.name)), _nameScore(u, _nameTokens(o.title)), _nameScore(u, _nameTokens(o.nickname))))) }));
-    const near = scored.filter((o) => o.score >= 0.5).sort((a, b) => b.score - a.score);
+    const near = scored.filter((o) => o.score >= 0.5 && ofWritten(o)).sort((a, b) => b.score - a.score);
     if (near.length && near[0].score >= 0.8 && (near.length === 1 || near[1].score <= near[0].score - 0.15)) out.closest = near[0];
     out.similar = matches.map((m) => Object.assign(m, { score: 1 })).concat(near).slice(0, 5);
     const looked = NAME_LOOKUP_KINDS.filter((k) => !errors[k.kind] && ofKind(k)).map((k) => k.kind);
