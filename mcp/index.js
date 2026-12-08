@@ -9007,7 +9007,10 @@ async function searchByName(config, args) {
       for (const col of [k.nickname, k.title || k.name].filter(Boolean)) for (const t of probe) { const r = await find(k, col, t, 20); for (const row of r.rows || []) take(k, row, false); }
     }));
     const owned = new Set([...others.values()].concat(matches).filter((o) => o.id !== null).map((o) => o.kind + ":" + norm(o.name)));
-    const scored = [...others.values()].filter((o) => ofKind(o) && !(o.id === null && owned.has(o.kind + ":" + norm(o.name)))).map((o) => Object.assign(o, { score: Math.max(...users.map((u) => Math.max(_nameScore(u, _nameTokens(o.name)), _nameScore(u, _nameTokens(o.title)), _nameScore(u, _nameTokens(o.nickname))))) }));
+    // A site copy also answers to its default's title, which users keep calling it after the copy is renamed.
+    const aka = new Map();
+    for (const o of others.values()) if (o.id === null && owned.has(o.kind + ":" + norm(o.name))) aka.set(o.kind + ":" + norm(o.name), [o.title, o.nickname]);
+    const scored = [...others.values()].filter((o) => ofKind(o) && !(o.id === null && owned.has(o.kind + ":" + norm(o.name)))).map((o) => Object.assign(o, { score: Math.max(...users.map((u) => Math.max(...[o.name, o.title, o.nickname].concat(o.id === null ? [] : aka.get(o.kind + ":" + norm(o.name)) || []).map((v) => _nameScore(u, _nameTokens(v)))))) }));
     const near = scored.filter((o) => o.score >= 0.5 && ofWritten(o)).sort((a, b) => b.score - a.score);
     if (near.length && near[0].score >= 0.8 && (near.length === 1 || near[1].score <= near[0].score - 0.15)) out.closest = near[0];
     out.similar = matches.map((m) => Object.assign(m, { score: 1 })).concat(near).slice(0, 5);

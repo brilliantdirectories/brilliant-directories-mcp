@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.785] - 2026-12-07
+
+### Fixed
+- `searchByName`: a site's copy of a default is also scored against the default's title, so a renamed copy is still found by the name users know it by.
+
 ## [6.59.784] - 2026-12-07
 
 ### Fixed
