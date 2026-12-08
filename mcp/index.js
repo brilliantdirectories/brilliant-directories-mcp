@@ -8961,7 +8961,7 @@ async function searchByName(config, args) {
   if (!out.matches.length) {
     out.similar = similar.sort((a, b) => String(a.nickname || a.title || a.name).length - String(b.nickname || b.title || b.name).length).slice(0, 5);
     const looked = NAME_LOOKUP_KINDS.filter((k) => !errors[k.kind]).map((k) => k.kind);
-    out.message = `No ${looked.length > 1 ? looked.slice(0, -1).join(", ") + " or " + looked[looked.length - 1] : looked[0] || "record"} on this site is named "${raw}".` + (out.similar.length ? " similar holds records whose name contains the words." : "");
+    out.message = `No ${looked.length > 1 ? looked.slice(0, -1).join(", ") + " or " + looked[looked.length - 1] : looked[0] || "record"} on this site is named "${raw}".` + (out.similar.length ? " similar holds records whose name, title or nickname contains the words." : "");
   } else if (kinds.length > 1) {
     out.message = `"${raw}" names a ${kinds.join(" and a ")}: ask the user which one.`;
   }

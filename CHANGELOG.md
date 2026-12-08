@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.776] - 2026-12-07
+
+### Changed
+- `searchByName` description: columns per kind include nickname; title and nickname only where a kind has them; more than one kind means ask; `similar` searches name, title and nickname.
+
 ## [6.59.775] - 2026-12-07
 
 ### Changed
