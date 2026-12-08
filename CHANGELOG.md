@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.774] - 2026-12-07
+
+### Added
+- `searchByName` also matches a page's `nickname` (the admin name), and compares each record's name without its last kind word, so "Privacy Policy" finds the page nicknamed "Privacy Policy Page".
+
 ## [6.59.773] - 2026-12-07
 
 ### Added

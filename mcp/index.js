@@ -8899,7 +8899,7 @@ const NAME_LOOKUP_KINDS = [
   { kind: "form", path: "/api/v2/form/get", op: "like", id: "form_id", name: "form_name", title: "form_title" },
   { kind: "widget", path: "/api/v2/data_widgets/get", op: "like", id: "widget_id", name: "widget_name", title: null },
   { kind: "sidebar", path: "/api/v2/sidebars/get", op: "like", id: "sidebar_id", name: "name", title: null },
-  { kind: "page", path: "/api/v2/list_seo/get", op: "contains", id: "seo_id", name: "filename", title: "title" },
+  { kind: "page", path: "/api/v2/list_seo/get", op: "contains", id: "seo_id", name: "filename", title: "title", nickname: "nickname" },
   { kind: "email template", path: "/api/v2/email_templates/get", op: "contains", id: "email_id", name: "email_name", title: "email_subject" },
   { kind: "membership plan", path: "/api/v2/subscription_types/get", op: "contains", id: "subscription_id", name: "subscription_name", title: null },
   { kind: "single image post", path: "/api/v2/data_posts/get", op: "contains", id: "post_id", name: "post_filename", title: "post_title" },
@@ -8908,6 +8908,8 @@ const NAME_LOOKUP_KINDS = [
 
 // One lookup of a name the user wrote across the kinds above. like (merged default models) and contains
 // match case-insensitively on site rows and defaults alike; eq and in do not, so exact matching is done here.
+const KIND_WORD_RE = /\s+(menu|form|widget|sidebar|page|email template|template|email|membership plan|plan|single image post|multi image post|post)\s*$/i;
+
 async function searchByName(config, args) {
   const raw = typeof args.name === "string" ? args.name.trim().replace(/\s+/g, " ") : "";
   if (!raw) return { status: "error", message: "name is required: the user's words for the record." };
@@ -8916,6 +8918,7 @@ async function searchByName(config, args) {
   const words = tail ? [raw, tail[1]] : [raw];
   const norm = (v) => String(v ?? "").trim().replace(/\s+/g, " ").toLowerCase();
   const wanted = new Set(words.map(norm));
+  const hit = (v) => v != null && (wanted.has(norm(v)) || wanted.has(norm(String(v).replace(KIND_WORD_RE, ""))));
   const get = async (k, col, op, val) => {
     try {
       const b = _sbBody(await makeRequest(config, "GET", k.path, { property: col, property_value: val, property_operator: op, limit: 20 }, null));
@@ -8928,7 +8931,7 @@ async function searchByName(config, args) {
   };
   const matches = [], similar = [], errors = {}, seen = new Set();
   await Promise.all(NAME_LOOKUP_KINDS.map(async (k) => {
-    for (const col of k.title ? [k.title, k.name] : [k.name]) {
+    for (const col of [k.nickname, k.title, k.name].filter(Boolean)) {
       let r = await get(k, col, k.op, words[words.length - 1]);
       if (r.error && r.error.indexOf("requires a SQL wildcard") > -1) r = await get(k, col, "contains", words[words.length - 1]);
       if (r.error) { errors[k.kind] = r.error; return; }
@@ -8944,9 +8947,10 @@ async function searchByName(config, args) {
         seen.add(key);
         const o = { kind: k.kind, id, name: row[k.name] };
         if (k.title) o.title = row[k.title];
+        if (k.nickname) o.nickname = row[k.nickname];
         if (row.is_default !== undefined) o.is_default = row.is_default === true || String(row.is_default) === "1" || row.is_default === "true";
         if (row.has_default !== undefined) o.has_default = row.has_default === true;
-        (wanted.has(norm(row[k.name])) || (k.title && wanted.has(norm(row[k.title]))) ? matches : similar).push(o);
+        (hit(row[k.name]) || (k.title && hit(row[k.title])) || (k.nickname && hit(row[k.nickname])) ? matches : similar).push(o);
       }
     }
   }));
@@ -8955,7 +8959,7 @@ async function searchByName(config, args) {
   out.matches = own.length ? own : matches;
   const kinds = [...new Set(out.matches.map((m) => m.kind))];
   if (!out.matches.length) {
-    out.similar = similar.sort((a, b) => String(a.title || a.name).length - String(b.title || b.name).length).slice(0, 5);
+    out.similar = similar.sort((a, b) => String(a.nickname || a.title || a.name).length - String(b.nickname || b.title || b.name).length).slice(0, 5);
     const looked = NAME_LOOKUP_KINDS.filter((k) => !errors[k.kind]).map((k) => k.kind);
     out.message = `No ${looked.length > 1 ? looked.slice(0, -1).join(", ") + " or " + looked[looked.length - 1] : looked[0] || "record"} on this site is named "${raw}".` + (out.similar.length ? " similar holds records whose name contains the words." : "");
   } else if (kinds.length > 1) {
