@@ -8916,7 +8916,7 @@ async function searchByName(config, args) {
   const tail = raw.match(/^(.+?)\s+(menu|form|widget|sidebar|page|email template|template|email|membership plan|plan|single image post|multi image post|post)$/i);
   const named = typeof args.kind === "string" ? args.kind.trim().toLowerCase().replace(/^email$/, "email template") : "";
   if (named && !NAME_LOOKUP_KINDS.some((k) => k.kind === named || k.kind.endsWith(" " + named))) return { status: "error", message: `kind is one of: ${NAME_LOOKUP_KINDS.map((k) => k.kind).join(", ")}, post.` };
-  const kindWord = named || (tail ? (tail[2].toLowerCase() === "email" ? "email template" : tail[2].toLowerCase()) : null);
+  const kindWords = [named, tail ? (tail[2].toLowerCase() === "email" ? "email template" : tail[2].toLowerCase()) : ""].filter(Boolean);
   const words = tail ? [raw, tail[1]] : [raw];
   const norm = (v) => String(v ?? "").trim().replace(/\s+/g, " ").toLowerCase();
   const wanted = new Set(words.map(norm));
@@ -8957,7 +8957,7 @@ async function searchByName(config, args) {
     }
   }));
   const out = { status: "success", name: raw };
-  const ofKind = (m) => !kindWord || m.kind === kindWord || m.kind.endsWith(" " + kindWord);
+  const ofKind = (m) => !kindWords.length || kindWords.some((k) => m.kind === k || m.kind.endsWith(" " + k));
   out.matches = matches.filter(ofKind);
   const kinds = [...new Set(out.matches.map((m) => m.kind))];
   if (!out.matches.length) {

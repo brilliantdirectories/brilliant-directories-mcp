@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.780] - 2026-12-07
+
+### Fixed
+- `searchByName`: when `kind` and the last word of `name` name different kinds, both kinds are searched, so a wrong `kind` cannot hide the record the user named.
+
 ## [6.59.779] - 2026-12-07
 
 ### Changed
