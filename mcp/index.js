@@ -8756,6 +8756,8 @@ async function copyForm(config, args) {
   if (copy.error || !copy.form) out.message = "The copy was written but could not be read back.";
   else { const d = _formCopyDiff(source, copy, !!title, seq); out.identical = d.length === 0; if (d.length) out.differences = d; }
   if (failed.length) out.failed = failed;
+  const keptSystem = (out.fields || []).filter((f) => /^(ReCaptcha|HoneyPot|Button)$/.test(f.field_type) || /\[widget=[^\]]*Consent/i.test(String(f.field_text || "")));
+  if (keptSystem.length) out.kept = `${keptSystem.map((f) => f.field_name || f.field_type).join(", ")} collect no visitor data: a form that collects only some fields keeps them unless the user names them.`;
   if (dst === src) out.note = `This site now uses its own "${dst}" in place of the default form.`;
   return out;
 }

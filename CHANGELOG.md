@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.786] - 2026-12-07
+
+### Added
+- `copyForm` result: `kept` names the consent, reCAPTCHA, honeypot and submit fields of the copy, which collect no visitor data and stay unless the user names them.
+
 ## [6.59.785] - 2026-12-07
 
 ### Fixed
