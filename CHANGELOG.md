@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.777] - 2026-12-07
+
+### Changed
+- `searchByName`: a last kind word keeps only that kind in `matches`; a record of another kind with that name is listed first in `similar` ("Contact Us form" no longer returns the Contact Us page as a match).
+
 ## [6.59.776] - 2026-12-07
 
 ### Changed
