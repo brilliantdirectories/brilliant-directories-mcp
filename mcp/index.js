@@ -8852,7 +8852,7 @@ function _menuPlan(items, addList, removeList, changeList, src) {
   const label = (r) => String(r.menu_name || "").trim();
   const named = () => `The items of "${src}", numbered: ${items.map((it, k) => `${k + 1} ${label(it.row).slice(0, 40) || "(no menu_name)"}${it.parent > -1 ? ` (in ${it.parent + 1})` : ""}`).join(", ")}.`;
   const ref = (r) => {
-    if (r && typeof r === "object" && !Array.isArray(r)) r = r.item;
+    if (r && typeof r === "object" && !Array.isArray(r)) r = r.item !== undefined ? r.item : r.menu_name;
     if (typeof r === "number" || (typeof r === "string" && /^\d+$/.test(r.trim()))) { const n = Number(r); return n >= 1 && n <= items.length ? n - 1 : -1; }
     const hits = typeof r === "string" && r.trim() ? items.map((it, k) => (label(it.row) === r.trim() ? k : -1)).filter((k) => k > -1) : [];
     return hits.length === 1 ? hits[0] : -1;
@@ -8862,6 +8862,11 @@ function _menuPlan(items, addList, removeList, changeList, src) {
   const DROP = ["item", "after_item", "parent", "menu_id", "menu_item_id", "master_id", "menu_order", "revision_timestamp"];
   const cols = (raw) => { const o = {}; for (const [c, v] of Object.entries(raw)) if (!DROP.includes(c) && v !== null && v !== undefined) o[c] = typeof v === "object" ? JSON.stringify(v) : String(v); return o; };
   for (const [k, v] of [["remove_items", removeList], ["change_items", changeList], ["add_items", addList]]) if (v !== undefined && !Array.isArray(v)) return { error: `${k} takes a list.` };
+  const known = new Set(["menu_name", "menu_link", "menu_target", "menu_class", "menu_icon", "menu_active", "menu_display"].concat(...items.map((it) => Object.keys(it.row || {}))));
+  for (const [k, v] of [["change_items", changeList], ["add_items", addList]]) for (const [i, raw] of (v || []).entries()) {
+    const uk = raw && typeof raw === "object" && !Array.isArray(raw) ? Object.keys(raw).find((c) => !DROP.includes(c) && !known.has(c)) : undefined;
+    if (uk) return { error: `${k}[${i}].${uk} is not a column of a menu item, so nothing was written. The text an item shows is menu_name. Its columns: ${[...known].filter((c) => !DROP.includes(c)).join(", ")}.` };
+  }
   const gone = new Set();
   for (const [i, r] of (removeList || []).entries()) { const k = ref(r); if (k < 0) return bad(`remove_items[${i}]`, r); gone.add(k); }
   items.forEach((it, k) => { if (it.parent > -1 && gone.has(it.parent)) gone.add(k); });
@@ -9032,9 +9037,12 @@ async function copyMenu(config, args) {
   const dst = typeof args.new_menu_name === "string" && args.new_menu_name.trim() ? args.new_menu_name.trim() : src;
   if (!MENU_NAME_RE.test(dst)) return fail("new_menu_name takes letters, digits, _ and - only, up to 35 characters.");
   const title = typeof args.menu_title === "string" ? args.menu_title.trim() : "";
-  const site = await _menuWithItems(config, src, false);
+  // A site request over 8 s is named in slow, so a stalled request is told apart from the rest of the copy.
+  const slow = [];
+  const timed = async (label, p) => { const t = Date.now(); const r = await p; if (Date.now() - t > 8000) slow.push(`${label} ${Date.now() - t}ms`); return r; };
+  const site = await timed("read menu", _menuWithItems(config, src, false));
   if (site.error) return fail(site.error + ". Send the same call again.");
-  const master = site.menu ? { menu: null } : await _menuWithItems(config, src, true);
+  const master = site.menu ? { menu: null } : await timed("read default menu", _menuWithItems(config, src, true));
   if (master.error) return fail(master.error + ".");
   const source = site.menu ? site : master;
   if (!source.menu) return fail(`"${src}" is not a menu listMenus returns.`);
@@ -9050,7 +9058,7 @@ async function copyMenu(config, args) {
     if (mTaken.menu || /without its ids/.test(mTaken.error || "")) return fail(`"${dst}" is the name of a default menu, and a site menu with that name replaces it on this site. Ask the user for another new_menu_name.`);
     if (mTaken.error) return fail(mTaken.error + ". Send the same call again.");
   }
-  const fr = await _formWrite(config, "POST", "/api/v2/menus/create", Object.assign(_menuCols(source.menu), { menu_name: dst }, title ? { menu_title: title } : {}));
+  const fr = await timed("create menu", _formWrite(config, "POST", "/api/v2/menus/create", Object.assign(_menuCols(source.menu), { menu_name: dst }, title ? { menu_title: title } : {})));
   const rec = fr && fr.status === "success" ? (Array.isArray(fr.message) ? fr.message[0] : fr.message) : null;
   if (!rec || !rec.menu_id) return fail(`The menu was not created (${(fr && typeof fr.message === "string" && fr.message) || "no answer"}).`);
   const failed = [];
@@ -9060,7 +9068,7 @@ async function copyMenu(config, args) {
     const parentId = s.parent > -1 ? ids[s.parent] : "0";
     if (!parentId) { failed.push(`item ${it.menu_name || i + 1} (place ${i + 1}): its parent was not written`); return; }
     const body = Object.assign(s.add ? Object.assign({}, s.add) : Object.assign(_menuCols(s.src), s.set || {}), { menu_id: String(rec.menu_id), master_id: String(parentId), menu_order: plan.renumber || !s.src ? String(i + 1) : String(s.src.menu_order ?? i + 1) });
-    const b = await _formWrite(config, "POST", "/api/v2/menu_items/create", body);
+    const b = await timed(`write item ${i + 1}`, _formWrite(config, "POST", "/api/v2/menu_items/create", body));
     const row = b && b.status === "success" ? (Array.isArray(b.message) ? b.message[0] : b.message) : null;
     if (row && row.menu_item_id) ids[i] = String(row.menu_item_id);
     else failed.push(`item ${it.menu_name || i + 1} (place ${i + 1})`);
@@ -9069,7 +9077,7 @@ async function copyMenu(config, args) {
   for (let level = seq.map((s, i) => i).filter((i) => seq[i].parent === -1); level.length; level = seq.map((s, i) => i).filter((i) => level.includes(seq[i].parent))) {
     for (let x = 0; x < level.length; x += 8) await Promise.all(level.slice(x, x + 8).map(write));
   }
-  const copy = await _menuWithItems(config, dst, false);
+  const copy = await timed("read back", _menuWithItems(config, dst, false));
   const out = {
     status: failed.length ? "partial" : "success",
     menu: { menu_id: Number(rec.menu_id), menu_name: dst, menu_title: title || source.menu.menu_title, copied_from: src, source: site.menu ? "site menu" : "default menu" },
@@ -9099,8 +9107,9 @@ async function copyMenu(config, args) {
   }
   if (failed.length) out.failed = failed;
   if (dst === src) out.note = `This site now uses its own "${dst}" in place of the default menu.`;
-  const refresh = await autoRefreshCache(config, "menus");
+  const refresh = await timed("cache refresh", autoRefreshCache(config, "menus"));
   out.cache_refresh = refresh.scheduled ? "scheduled" : refresh.ok ? "done" : `failed: ${refresh.message}. Call refreshSiteCache with scope menus.`;
+  if (slow.length) out.slow = slow;
   return out;
 }
 

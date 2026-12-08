@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.788] - 2026-12-08
+
+### Fixed
+- `copyMenu`: an `add_items` or `change_items` key that is not a menu item column (such as `menu_title`) is refused and nothing is written; the item's text is `menu_name`. Before, the call reported success while the item's text stayed as it was.
+- `copyMenu`: an item in `remove_items` (or `change_items.item`) may be sent as `{menu_name}` as well as by number or name.
+
+### Changed
+- `copyMenu`: a site request that takes over 8 seconds is named in the result's `slow` list.
+- `listEmailTemplates`: names where the join and upgrade emails are set (`signup_email_template` and `upgrade_email_template` on the membership plan).
+
 ## [6.59.787] - 2026-12-07
 
 ### Changed
