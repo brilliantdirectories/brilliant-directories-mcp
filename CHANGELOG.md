@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.779] - 2026-12-07
+
+### Changed
+- Rule: List-first: `kind` is set by the last word the user wrote for the record, in any language.
+
 ## [6.59.778] - 2026-12-07
 
 ### Added
