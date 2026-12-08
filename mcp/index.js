@@ -8999,7 +8999,7 @@ async function searchByName(config, args) {
     const user = _nameTokens(words[words.length - 1]);
     const probe = user.filter((t) => t.length >= 3).sort((a, b) => b.length - a.length).slice(0, 2);
     await Promise.all(NAME_LOOKUP_KINDS.filter((k) => !errors[k.kind] && ofKind(k)).map(async (k) => {
-      if (k.whole) { const r = await get(k, null, null, null, 100); for (const row of r.rows || []) take(k, row, false); return; }
+      if (k.whole) { for (const r of await Promise.all([get(k, null, null, null, 100), k.op === "like" ? get(k, "is_default", "eq", "true", 100) : { rows: [] }])) for (const row of r.rows || []) take(k, row, false); return; }
       for (const col of [k.nickname, k.title || k.name].filter(Boolean)) for (const t of probe) { const r = await find(k, col, t, 20); for (const row of r.rows || []) take(k, row, false); }
     }));
     const scored = [...others.values()].filter(ofKind).map((o) => Object.assign(o, { score: Math.max(_nameScore(user, _nameTokens(o.name)), _nameScore(user, _nameTokens(o.title)), _nameScore(user, _nameTokens(o.nickname))) }));

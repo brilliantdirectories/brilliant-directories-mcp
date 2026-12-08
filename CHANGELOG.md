@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.782] - 2026-12-07
+
+### Fixed
+- `searchByName`: on no exact match, menus, forms and sidebars are also read with `is_default=true`, so a key whose unfiltered list leaves defaults out still scores them.
+
 ## [6.59.781] - 2026-12-07
 
 ### Added
