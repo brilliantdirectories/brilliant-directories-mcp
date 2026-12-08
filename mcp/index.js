@@ -8914,7 +8914,9 @@ async function searchByName(config, args) {
   const raw = typeof args.name === "string" ? args.name.trim().replace(/\s+/g, " ") : "";
   if (!raw) return { status: "error", message: "name is required: the user's words for the record." };
   const tail = raw.match(/^(.+?)\s+(menu|form|widget|sidebar|page|email template|template|email|membership plan|plan|single image post|multi image post|post)$/i);
-  const kindWord = tail ? (tail[2].toLowerCase() === "email" ? "email template" : tail[2].toLowerCase()) : null;
+  const named = typeof args.kind === "string" ? args.kind.trim().toLowerCase().replace(/^email$/, "email template") : "";
+  if (named && !NAME_LOOKUP_KINDS.some((k) => k.kind === named || k.kind.endsWith(" " + named))) return { status: "error", message: `kind is one of: ${NAME_LOOKUP_KINDS.map((k) => k.kind).join(", ")}, post.` };
+  const kindWord = named || (tail ? (tail[2].toLowerCase() === "email" ? "email template" : tail[2].toLowerCase()) : null);
   const words = tail ? [raw, tail[1]] : [raw];
   const norm = (v) => String(v ?? "").trim().replace(/\s+/g, " ").toLowerCase();
   const wanted = new Set(words.map(norm));

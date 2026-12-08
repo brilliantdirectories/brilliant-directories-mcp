@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.778] - 2026-12-07
+
+### Added
+- `searchByName` takes an optional `kind` (menu, form, widget, sidebar, page, email template, membership plan, single image post, multi image post, post), set in English whatever language the user writes in; `matches` then holds only that kind.
+
+### Changed
+- Rule: List-first: `name` is the user's words exactly as written and `kind` the kind the user names.
+
 ## [6.59.777] - 2026-12-07
 
 ### Changed
