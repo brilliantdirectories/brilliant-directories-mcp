@@ -1240,11 +1240,13 @@ function pcssSpot(R, scan, e, skip) {
 
 // Applies the entries to the field text. Returns { next, results, undo } or { refused }.
 // keepOld: a hand edit may not silently drop properties the rule already has (a later corner change wiped a bold button).
-function pcssPlan(R, entries, keepOld) {
-  if (R.includes("<?")) return { refused: ["This page's CSS contains PHP code. Edit it in the page editor."] };
+// place names a CSS field other than a page's (website_css, a site widget's widget_style). There a selector written more than
+// once is edited at its last rule, the one that wins, and a rule already there keeps the properties the entry does not send.
+function pcssPlan(R, entries, keepOld, place) {
+  if (R.includes("<?")) return { refused: [place ? `${place} contains PHP code; css_rules cannot edit it.` : "This page's CSS contains PHP code. Edit it in the page editor."] };
   const scan = pcssScan(R);
   if (scan.error) {
-    return { refused: [`This page's CSS has a syntax problem near character ${scan.pos} (${scan.error}). Fix it in the page editor first.`] };
+    return { refused: [place ? `${place} has a syntax problem near character ${scan.pos} (${scan.error}); css_rules cannot edit it until that is fixed.` : `This page's CSS has a syntax problem near character ${scan.pos} (${scan.error}). Fix it in the page editor first.`] };
   }
   const nl = R.includes("\r\n") ? "\r\n" : "\n";
   const refused = [];
@@ -1262,7 +1264,8 @@ function pcssPlan(R, entries, keepOld) {
   const ruleText = (sel, decls, ind) => ind + sel + " {" + nl + decls.map((d) => ind + "  " + d + ";").join(nl) + nl + ind + "}";
   let appended = "";
   for (const e of entries) {
-    const hits = scan.rules.filter((r) => r.sel === e.sel && r.at === e.at);
+    const all = scan.rules.filter((r) => r.sel === e.sel && r.at === e.at);
+    const hits = place && all.length > 1 ? all.slice(-1) : all;
     if (hits.length > 1) {
       refused.push(`\`${e.selector}\` has ${hits.length} rules on this page. Merge them in the page editor first.`);
       continue;
@@ -1292,7 +1295,7 @@ function pcssPlan(R, entries, keepOld) {
     }
     const hit = hits[0];
     if (hit.nested) {
-      refused.push(`\`${e.selector}\` holds nested rules on this page. Edit it in the page editor.`);
+      refused.push(place ? `\`${e.selector}\` holds nested rules in ${place}; css_rules cannot edit it.` : `\`${e.selector}\` holds nested rules on this page. Edit it in the page editor.`);
       continue;
     }
     const oldDecls = pcssDecls(R.slice(hit.bodyStart, hit.bodyEnd));
@@ -1319,7 +1322,15 @@ function pcssPlan(R, entries, keepOld) {
     const prop = (d) => d.split(":")[0].trim().toLowerCase();
     const sent = new Set(e.decls.map(prop));
     const lost = oldDecls.filter((d) => !sent.has(prop(d)));
-    if (keepOld && !e.whole && lost.length) {
+    if (place && !e.whole && lost.length) {
+      const by = new Map(e.decls.map((d) => [prop(d), d]));
+      const kept = oldDecls.map((d) => by.get(prop(d)) || d);
+      e.decls = kept.concat(e.decls.filter((d) => !oldDecls.some((o) => prop(o) === prop(d))));
+      if (oldDecls.join(";") === e.decls.join(";")) {
+        results.push({ selector: e.selector, media: e.media, action: "unchanged" });
+        continue;
+      }
+    } else if (keepOld && !e.whole && lost.length) {
       refused.push(`\`${e.selector.slice(0, 160)}\`${e.media ? " in " + e.media : ""} already has ${lost.join("; ")}, which this css leaves out, so they would be lost. To keep them, send css: "${e.decls.concat(lost).join("; ")};". To remove them, send the same css with whole: true.`);
       continue;
     }
@@ -3034,7 +3045,8 @@ function dsfDiffUndo(f, a, b) {
   return { field: f, find: mid(b, l, r), with: mid(a, l, r) };
 }
 // Spacing-neutral form of a text, with the raw index of each kept character: spaces survive only between two words,
-// hex digits are lower case, a leading zero before a decimal point is dropped. One pass, no regex over the text.
+// hex digits are lower case, a leading zero before a decimal point is dropped, \/ reads as / (one character in JSON and JS).
+// One pass, no regex over the text.
 function dsfFlat(raw) {
   const out = [];
   const at = [];
@@ -3061,6 +3073,7 @@ function dsfFlat(raw) {
       i++;
       continue;
     }
+    if (ch === "\\" && raw[i + 1] === "/") continue;
     out.push(ch);
     at.push(i);
   }
@@ -3149,7 +3162,14 @@ function dsfReplacePlan(row, list, fields = DSF_REPLACE_FIELDS, sent) {
       if (ms.length > 1 && !e.all && e.nth === undefined) return problems.push(`${at}: found ${ms.length} times in ${e.field}: add nth (1..${ms.length}) for one, or all:true for every one.`);
       if (ms.length) {
         const m = e.all ? ms[0] : ms[(e.nth || 1) - 1];
-        e = Object.assign({}, e, { find: m.text });
+        // The hit starts and ends at a non-space, so spacing that with repeats from the find's ends is already in the text around it;
+        // a \/ the find has and the text does not is the same slip in with.
+        const lead = (e.find.match(/^\s*/) || [""])[0], tail = (e.find.match(/\s*$/) || [""])[0];
+        let w = String(e.with);
+        if (e.find.indexOf("\\/") >= 0 && m.text.indexOf("\\/") < 0) w = w.split("\\/").join("/");
+        if (lead && w.startsWith(lead)) w = w.slice(lead.length);
+        if (tail && w.endsWith(tail)) w = w.slice(0, w.length - tail.length);
+        e = Object.assign({}, e, { find: m.text, with: w });
         if (!e.all) { const o = dsfCount(t0, m.text) > 1 ? dsfOrdinal(t0, m.text, m.at) : -1; if (o > 0) e.nth = o; else if (o < 0) delete e.nth; else e = e0; }
         n = dsfCount(t0, e.find);
       }
@@ -3857,6 +3877,40 @@ async function widgetByName(config, tool, name, includeFlags) {
   try { r = await makeRequest(config, "GET", "/api/v2/data_widgets/get", { property: "widget_name", property_value: name, limit: 10 }, null); } catch { r = null; }
   return wnAnswer(wcPick(r, name), tool, name, includeFlags);
 }
+const WCR_BD = "css_rules edits the CSS of this site's own widget. BD's own widget takes no css_rules here: its styles go in updateDesignSettings css_rules (every page) or updatePageCss (one page).";
+// updateWidget css_rules: this site's own widget's widget_style edited by selector, as updatePageCss edits a page's CSS.
+// The result goes on as the whole widget_style, so every guard of a widget write runs on it.
+async function widgetCssRulesPrepare(config, args) {
+  let rules = args.css_rules;
+  if (typeof rules === "string") { try { rules = JSON.parse(rules); } catch (err) {} }
+  if (args.widget_style !== undefined || (Array.isArray(args.replace) && args.replace.some((e) => e && e.field === "widget_style"))) return { problems: ["Send css_rules without widget_style or a replace entry for widget_style."] };
+  let row = null;
+  const id = args.widget_id;
+  if ((id === undefined || id === null || id === "") && typeof args.widget_name === "string" && args.widget_name.trim()) {
+    let r = null;
+    try { r = await makeRequest(config, "GET", "/api/v2/data_widgets/get", { property: "widget_name", property_value: args.widget_name.trim(), limit: 10 }, null); } catch { r = null; }
+    const found = wcPick(r, args.widget_name.trim());
+    if (!found || !found.site) return { problems: [found && found.master ? WCR_BD : `No site widget is named ${args.widget_name.trim()}.`] };
+    row = found.site;
+  } else if (id !== undefined && id !== null && /^\d+$/.test(String(id))) {
+    let r = null;
+    try { r = await makeRequest(config, "GET", `/api/v2/data_widgets/get/${id}`, null, null); } catch { r = null; }
+    row = r && r.status === 200 && r.body && r.body.status === "success" ? (Array.isArray(r.body.message) ? r.body.message[0] : r.body.message) : null;
+    if (!row || typeof row !== "object" || !row.widget_id) return { problems: [`Widget ${id} could not be read; css_rules needs the stored widget.`] };
+    if (udsYes(row.is_default)) return { problems: [WCR_BD] };
+  } else return { problems: ["css_rules needs widget_id, or widget_name of this site's own widget."] };
+  const checked = pcssValidate({ rules });
+  if (checked.refused) return { problems: checked.refused };
+  const plan = pcssPlan(String(row.widget_style || ""), checked.entries, true, `widget_style of ${row.widget_name}`);
+  if (plan.refused) return { problems: plan.refused };
+  args.widget_id = Number(row.widget_id);
+  delete args.widget_name;
+  delete args.customize;
+  delete args.css_rules;
+  args.widget_style = plan.next;
+  return { results: plan.results };
+}
+
 async function widgetReplacePrepare(config, args) {
   const customize = udsYes(args.customize);
   delete args.customize;
@@ -5257,7 +5311,33 @@ async function udsCodeHealth(config, base, changed, res) {
   return { status: "refused", problems: names.map((n) => ({ name: n, problem: `Saved, but every page then stopped part way (HTTP ${r.status}; the page ends: "${tail}"): the code fails when it runs. ${put}` })), undo: res.undo };
 }
 
+// css_rules edit website_css by selector, as updatePageCss edits a page's CSS; the result is saved as the whole field,
+// so every check, the undo and the cache refresh of a website_css write apply to it.
+async function udsCssRulesPrepare(config, args) {
+  const parse = (v) => { if (typeof v !== "string") return v; try { return JSON.parse(v); } catch (err) { return v; } };
+  const settings = parse(args.settings);
+  if ((args.undo !== undefined && args.undo !== null) || (args.replace !== undefined && args.replace !== null)) return { problems: [{ name: "css_rules", problem: "Send css_rules without undo or replace." }] };
+  if (settings !== undefined && settings !== null && (typeof settings !== "object" || Array.isArray(settings))) return { problems: [{ name: "settings", problem: "Send settings as {name: value}." }] };
+  if (settings && Object.prototype.hasOwnProperty.call(settings, "website_css")) return { problems: [{ name: "css_rules", problem: "Send css_rules or settings.website_css, not both." }] };
+  const checked = pcssValidate({ rules: parse(args.css_rules) });
+  if (checked.refused) return { problems: checked.refused.map((p) => ({ name: "css_rules", problem: p })) };
+  const c = await udsContext(config, ["website_css"]);
+  if (c.error) return { error: c.error };
+  const plan = pcssPlan(String(c.cur.website_css || ""), checked.entries, true, "website_css");
+  if (plan.refused) return { problems: plan.refused.map((p) => ({ name: "css_rules", problem: p })) };
+  const out = Object.assign({}, args, { settings: Object.assign({}, settings || {}, { website_css: plan.next }) });
+  delete out.css_rules;
+  return { args: out, results: plan.results };
+}
+
 async function updateDesignSettings(config, args) {
+  if (args && args.css_rules !== undefined && args.css_rules !== null) {
+    const cr = await udsCssRulesPrepare(config, args);
+    if (cr.error) return { status: "error", message: cr.error };
+    if (cr.problems) return { status: "refused", problems: cr.problems };
+    const res = await updateDesignSettings(config, cr.args);
+    return res && typeof res === "object" ? Object.assign({}, res, { css_rules: cr.results }) : res;
+  }
   if (args && args.replace !== undefined && args.replace !== null) {
     const rp = await udsReplacePrepare(config, args);
     if (rp.error) return { status: "error", message: rp.error };
@@ -9109,7 +9189,7 @@ async function copyMenu(config, args) {
   if (dst === src) out.note = `This site now uses its own "${dst}" in place of the default menu.`;
   const refresh = await timed("cache refresh", autoRefreshCache(config, "menus"));
   out.cache_refresh = refresh.scheduled ? "scheduled" : refresh.ok ? "done" : `failed: ${refresh.message}. Call refreshSiteCache with scope menus.`;
-  if (slow.length) out.slow = slow;
+  if (slow.length) return Object.assign({ slow }, out);
   return out;
 }
 
@@ -12164,6 +12244,10 @@ async function main() {
       // With customize the name only says which BD widget to copy. Beside a widget_id BD reads it as a rename,
       // and a renamed widget drops off every page that prints it by name.
       if (name === "updateWidget" && args && typeof args === "object" && udsYes(args.customize) && /^\d+$/.test(String(args.widget_id ?? ""))) delete args.widget_name;
+      if (name === "updateWidget" && args && typeof args === "object" && args.css_rules !== undefined && args.css_rules !== null) {
+        const cr = await widgetCssRulesPrepare(config, args);
+        if (cr.problems) return { content: [{ type: "text", text: JSON.stringify({ status: "refused", problems: cr.problems }) }], isError: true };
+      }
       let _widgetReplace = null;
       if (name === "updateWidget" && args && typeof args === "object" && (args.replace !== undefined || (udsYes(args.customize) && (args.widget_id === undefined || args.widget_id === null || args.widget_id === "")))) {
         const rp = await widgetReplacePrepare(config, args);

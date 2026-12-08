@@ -5859,6 +5859,35 @@
                         "with"
                       ]
                     }
+                  },
+                  "css_rules": {
+                    "type": "array",
+                    "description": "1 to 40 rules for widget_style of this site's own widget (widget_id), by selector. A rule already there for that selector (and media) is changed in place; a new one is added at its end. BD's own widget takes no css_rules here: its styles go in updateDesignSettings css_rules (every page) or updatePageCss (one page). Send css_rules without widget_style or a replace entry for widget_style.",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "selector": {
+                          "type": "string",
+                          "description": "The rule's full selector."
+                        },
+                        "media": {
+                          "type": "string",
+                          "description": "Only for a rule inside a media query: the full prelude, e.g. `@media (max-width: 767px)`."
+                        },
+                        "css": {
+                          "type": "string",
+                          "description": "The rule's declarations, no braces. An empty string removes the rule."
+                        },
+                        "whole": {
+                          "type": "boolean",
+                          "description": "Only to drop properties a rule already has: true makes css the whole rule. Without it, the properties the rule has and css leaves out are kept."
+                        }
+                      },
+                      "required": [
+                        "selector",
+                        "css"
+                      ]
+                    }
                   }
                 }
               }
@@ -10179,6 +10208,35 @@
                   "undo": {
                     "type": "object",
                     "description": "An earlier result's undo, sent alone."
+                  },
+                  "css_rules": {
+                    "type": "array",
+                    "description": "1 to 40 rules for website_css, the CSS of every page, by selector. A rule already there for that selector (and media) is changed in place; a new one is added at its end. Use it for a change of styles to the whole site or to BD's own widget. A change for one page goes in updatePageCss; one to this site's own widget goes in updateWidget css_rules. Send css_rules without settings.website_css, replace or undo. Returns the undo of the whole field.",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "selector": {
+                          "type": "string",
+                          "description": "The rule's full selector."
+                        },
+                        "media": {
+                          "type": "string",
+                          "description": "Only for a rule inside a media query: the full prelude, e.g. `@media (max-width: 767px)`."
+                        },
+                        "css": {
+                          "type": "string",
+                          "description": "The rule's declarations, no braces. An empty string removes the rule."
+                        },
+                        "whole": {
+                          "type": "boolean",
+                          "description": "Only to drop properties a rule already has: true makes css the whole rule. Without it, the properties the rule has and css leaves out are kept."
+                        }
+                      },
+                      "required": [
+                        "selector",
+                        "css"
+                      ]
+                    }
                   }
                 }
               }

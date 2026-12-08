@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `updateDesignSettings` `css_rules`: rules for `website_css` by selector, in the shape of `updatePageCss` rules. A rule already there for that selector (and media) is changed in place and keeps the properties the entry leaves out; a selector written more than once is changed at its last rule; a new one goes at the end. Saved as the whole field, with the usual checks and undo.
+- `updateWidget` `css_rules`: the same for `widget_style` of the site's own widget. BD's own widget is refused, with the two places its styles go (`updateDesignSettings` `css_rules`, `updatePageCss`).
+
+### Fixed
+- `replace` (post types, widgets, pages, design settings): a `find` that writes `/` as `\/` where the stored text has `/` is found, and the same `\/` in `with` is written as `/`. Before, the call was refused.
+- `replace`: a `find` found only with its spacing ignored no longer adds the spacing at its start or end a second time when `with` repeats it.
+
+### Changed
+- `copyMenu`: `slow` is the first key of the result, so a cut-off copy of the result still shows it.
+
 ## [6.59.788] - 2026-12-08
 
 ### Fixed
