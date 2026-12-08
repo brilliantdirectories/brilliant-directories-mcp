@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.781] - 2026-12-07
+
+### Added
+- `searchByName` tolerates typos, missing, extra and reordered words: on no exact match it scores the searched kinds' records (menus, forms, sidebars, email templates and plans whole; pages, widgets and posts by the user's two longest words) and returns `similar` with a `score` and `closest` when one record is clearly closest. Kind words also take nav, navigation, navbar, article, album and gallery.
+
+### Changed
+- Rule: List-first: name `closest` as the record the user likely means; one retry with the words in English when they are in another language and `similar` is empty.
+
 ## [6.59.780] - 2026-12-07
 
 ### Fixed

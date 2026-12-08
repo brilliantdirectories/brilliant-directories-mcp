@@ -8895,35 +8895,67 @@ function _menuPlan(items, addList, removeList, changeList, src) {
 // Synthetic tool: copyMenu — the site's copy of a menu, the menu's columns and every item with its nesting, under the same or a new name.
 // The read-back compares values trimmed: BD trims each value it saves.
 const NAME_LOOKUP_KINDS = [
-  { kind: "menu", path: "/api/v2/menus/get", op: "like", id: "menu_id", name: "menu_name", title: "menu_title" },
-  { kind: "form", path: "/api/v2/form/get", op: "like", id: "form_id", name: "form_name", title: "form_title" },
+  { kind: "menu", path: "/api/v2/menus/get", op: "like", id: "menu_id", name: "menu_name", title: "menu_title", whole: true },
+  { kind: "form", path: "/api/v2/form/get", op: "like", id: "form_id", name: "form_name", title: "form_title", whole: true },
   { kind: "widget", path: "/api/v2/data_widgets/get", op: "like", id: "widget_id", name: "widget_name", title: null },
-  { kind: "sidebar", path: "/api/v2/sidebars/get", op: "like", id: "sidebar_id", name: "name", title: null },
+  { kind: "sidebar", path: "/api/v2/sidebars/get", op: "like", id: "sidebar_id", name: "name", title: null, whole: true },
   { kind: "page", path: "/api/v2/list_seo/get", op: "contains", id: "seo_id", name: "filename", title: "title", nickname: "nickname" },
-  { kind: "email template", path: "/api/v2/email_templates/get", op: "contains", id: "email_id", name: "email_name", title: "email_subject" },
-  { kind: "membership plan", path: "/api/v2/subscription_types/get", op: "contains", id: "subscription_id", name: "subscription_name", title: null },
+  { kind: "email template", path: "/api/v2/email_templates/get", op: "contains", id: "email_id", name: "email_name", title: "email_subject", whole: true },
+  { kind: "membership plan", path: "/api/v2/subscription_types/get", op: "contains", id: "subscription_id", name: "subscription_name", title: null, whole: true },
   { kind: "single image post", path: "/api/v2/data_posts/get", op: "contains", id: "post_id", name: "post_filename", title: "post_title" },
   { kind: "multi image post", path: "/api/v2/users_portfolio_groups/get", op: "contains", id: "group_id", name: "group_filename", title: "group_name" },
 ];
+const NAME_KIND_WORDS = { menu: "menu", nav: "menu", navigation: "menu", navbar: "menu", form: "form", widget: "widget", sidebar: "sidebar", page: "page", "email template": "email template", template: "email template", email: "email template", "membership plan": "membership plan", plan: "membership plan", "single image post": "single image post", "multi image post": "multi image post", post: "post", article: "single image post", album: "multi image post", gallery: "multi image post" };
+const KIND_WORD_RE = new RegExp("\\s+(" + Object.keys(NAME_KIND_WORDS).sort((a, b) => b.length - a.length).join("|") + ")\\s*$", "i");
+const NAME_STOP_WORDS = new Set(["the", "a", "an", "my", "our", "this", "that", "der", "die", "das", "den", "dem", "des", "ein", "eine", "mein", "meine", "le", "la", "les", "un", "une", "el", "los", "las", "mi"]);
+
+function _nameTokens(v) {
+  return String(v ?? "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((t) => t && !NAME_STOP_WORDS.has(t) && !NAME_KIND_WORDS[t]);
+}
+
+function _tokenSim(a, b) {
+  if (a === b) return 1;
+  if (a.length >= 3 && b.length >= 3 && (a.startsWith(b) || b.startsWith(a))) return 0.9;
+  const d = [];
+  for (let i = 0; i <= a.length; i++) d[i] = [i];
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return 1 - d[a.length][b.length] / Math.max(a.length, b.length);
+}
+
+// How close a record's words are to the user's: each user word against its best record word (typos, partial and
+// reordered words), and a small share for how many record words the user covered.
+function _nameScore(user, rec) {
+  if (!user.length || !rec.length) return 0;
+  let sum = 0;
+  const used = new Set();
+  for (const u of user) {
+    let best = 0, at = -1;
+    rec.forEach((r, i) => { const s = _tokenSim(u, r); if (s > best) { best = s; at = i; } });
+    sum += best;
+    if (best >= 0.75) used.add(at);
+  }
+  return Math.round((0.8 * sum / user.length + 0.2 * used.size / rec.length) * 100) / 100;
+}
 
 // One lookup of a name the user wrote across the kinds above. like (merged default models) and contains
 // match case-insensitively on site rows and defaults alike; eq and in do not, so exact matching is done here.
-const KIND_WORD_RE = /\s+(menu|form|widget|sidebar|page|email template|template|email|membership plan|plan|single image post|multi image post|post)\s*$/i;
-
 async function searchByName(config, args) {
   const raw = typeof args.name === "string" ? args.name.trim().replace(/\s+/g, " ") : "";
   if (!raw) return { status: "error", message: "name is required: the user's words for the record." };
-  const tail = raw.match(/^(.+?)\s+(menu|form|widget|sidebar|page|email template|template|email|membership plan|plan|single image post|multi image post|post)$/i);
-  const named = typeof args.kind === "string" ? args.kind.trim().toLowerCase().replace(/^email$/, "email template") : "";
-  if (named && !NAME_LOOKUP_KINDS.some((k) => k.kind === named || k.kind.endsWith(" " + named))) return { status: "error", message: `kind is one of: ${NAME_LOOKUP_KINDS.map((k) => k.kind).join(", ")}, post.` };
-  const kindWords = [named, tail ? (tail[2].toLowerCase() === "email" ? "email template" : tail[2].toLowerCase()) : ""].filter(Boolean);
-  const words = tail ? [raw, tail[1]] : [raw];
+  const tail = raw.match(KIND_WORD_RE);
+  const named = typeof args.kind === "string" && args.kind.trim() ? NAME_KIND_WORDS[args.kind.trim().toLowerCase()] : "";
+  if (named === undefined) return { status: "error", message: `kind is one of: ${NAME_LOOKUP_KINDS.map((k) => k.kind).join(", ")}, post.` };
+  const kindWords = [named, tail ? NAME_KIND_WORDS[tail[1].toLowerCase()] : ""].filter(Boolean);
+  const words = tail ? [raw, raw.slice(0, tail.index)] : [raw];
   const norm = (v) => String(v ?? "").trim().replace(/\s+/g, " ").toLowerCase();
   const wanted = new Set(words.map(norm));
   const hit = (v) => v != null && (wanted.has(norm(v)) || wanted.has(norm(String(v).replace(KIND_WORD_RE, ""))));
-  const get = async (k, col, op, val) => {
+  const ofKind = (m) => !kindWords.length || kindWords.some((k) => m.kind === k || m.kind.endsWith(" " + k));
+  const get = async (k, col, op, val, limit) => {
     try {
-      const b = _sbBody(await makeRequest(config, "GET", k.path, { property: col, property_value: val, property_operator: op, limit: 20 }, null));
+      const q = col ? { property: col, property_value: val, property_operator: op, limit } : { limit };
+      const b = _sbBody(await makeRequest(config, "GET", k.path, q, null));
       if (b && b.status === "success" && Array.isArray(b.message)) return { rows: b.message, cut: Number(b.total) > b.message.length };
       if (b && b.status === "error" && / not found$/.test(String(b.message))) return { rows: [] };
       return { error: String((b && (b.errors ? b.errors.join(" ") : b.message)) || "no answer") };
@@ -8931,39 +8963,51 @@ async function searchByName(config, args) {
       return { error: String((e && e.message) || e) };
     }
   };
-  const matches = [], similar = [], errors = {}, seen = new Set();
+  const find = async (k, col, val, limit) => {
+    const r = await get(k, col, k.op, val, limit);
+    return r.error && r.error.indexOf("requires a SQL wildcard") > -1 ? get(k, col, "contains", val, limit) : r;
+  };
+  const matches = [], others = new Map(), errors = {}, seen = new Set();
+  const take = (k, row, exact) => {
+    const id = row[k.id] == null || row[k.id] === "" ? null : Number(row[k.id]);
+    const key = k.kind + ":" + (id === null ? "d:" + row[k.name] : id);
+    if (seen.has(key)) return;
+    const o = { kind: k.kind, id, name: row[k.name] };
+    if (k.title) o.title = row[k.title];
+    if (k.nickname) o.nickname = row[k.nickname];
+    if (row.is_default !== undefined) o.is_default = row.is_default === true || String(row.is_default) === "1" || row.is_default === "true";
+    if (row.has_default !== undefined) o.has_default = row.has_default === true;
+    if (exact && (hit(row[k.name]) || (k.title && hit(row[k.title])) || (k.nickname && hit(row[k.nickname])))) { seen.add(key); matches.push(o); return; }
+    if (!exact || !others.has(key)) others.set(key, o);
+  };
   await Promise.all(NAME_LOOKUP_KINDS.map(async (k) => {
     for (const col of [k.nickname, k.title, k.name].filter(Boolean)) {
-      let r = await get(k, col, k.op, words[words.length - 1]);
-      if (r.error && r.error.indexOf("requires a SQL wildcard") > -1) r = await get(k, col, "contains", words[words.length - 1]);
+      const r = await find(k, col, words[words.length - 1], 20);
       if (r.error) { errors[k.kind] = r.error; return; }
       const rows = r.rows;
       if (r.cut && !words.some((w) => w.includes(","))) {
-        const x = await get(k, col, "in", words.join(","));
+        const x = await get(k, col, "in", words.join(","), 20);
         if (x.rows) rows.push(...x.rows);
       }
-      for (const row of rows) {
-        const id = row[k.id] == null || row[k.id] === "" ? null : Number(row[k.id]);
-        const key = k.kind + ":" + (id === null ? "d:" + row[k.name] : id);
-        if (seen.has(key)) continue;
-        seen.add(key);
-        const o = { kind: k.kind, id, name: row[k.name] };
-        if (k.title) o.title = row[k.title];
-        if (k.nickname) o.nickname = row[k.nickname];
-        if (row.is_default !== undefined) o.is_default = row.is_default === true || String(row.is_default) === "1" || row.is_default === "true";
-        if (row.has_default !== undefined) o.has_default = row.has_default === true;
-        (hit(row[k.name]) || (k.title && hit(row[k.title])) || (k.nickname && hit(row[k.nickname])) ? matches : similar).push(o);
-      }
+      for (const row of rows) take(k, row, true);
     }
   }));
   const out = { status: "success", name: raw };
-  const ofKind = (m) => !kindWords.length || kindWords.some((k) => m.kind === k || m.kind.endsWith(" " + k));
   out.matches = matches.filter(ofKind);
   const kinds = [...new Set(out.matches.map((m) => m.kind))];
   if (!out.matches.length) {
-    out.similar = matches.concat(similar.sort((a, b) => String(a.nickname || a.title || a.name).length - String(b.nickname || b.title || b.name).length)).slice(0, 5);
+    const user = _nameTokens(words[words.length - 1]);
+    const probe = user.filter((t) => t.length >= 3).sort((a, b) => b.length - a.length).slice(0, 2);
+    await Promise.all(NAME_LOOKUP_KINDS.filter((k) => !errors[k.kind] && ofKind(k)).map(async (k) => {
+      if (k.whole) { const r = await get(k, null, null, null, 100); for (const row of r.rows || []) take(k, row, false); return; }
+      for (const col of [k.nickname, k.title || k.name].filter(Boolean)) for (const t of probe) { const r = await find(k, col, t, 20); for (const row of r.rows || []) take(k, row, false); }
+    }));
+    const scored = [...others.values()].filter(ofKind).map((o) => Object.assign(o, { score: Math.max(_nameScore(user, _nameTokens(o.name)), _nameScore(user, _nameTokens(o.title)), _nameScore(user, _nameTokens(o.nickname))) }));
+    const near = scored.filter((o) => o.score >= 0.5).sort((a, b) => b.score - a.score);
+    if (near.length && near[0].score >= 0.8 && (near.length === 1 || near[1].score <= near[0].score - 0.15)) out.closest = near[0];
+    out.similar = matches.map((m) => Object.assign(m, { score: 1 })).concat(near).slice(0, 5);
     const looked = NAME_LOOKUP_KINDS.filter((k) => !errors[k.kind] && ofKind(k)).map((k) => k.kind);
-    out.message = `No ${looked.length > 1 ? looked.slice(0, -1).join(", ") + " or " + looked[looked.length - 1] : looked[0] || "record"} on this site is named "${raw}".` + (out.similar.length ? " similar holds records whose name, title or nickname contains the words." : "");
+    out.message = `No ${looked.length > 1 ? looked.slice(0, -1).join(", ") + " or " + looked[looked.length - 1] : looked[0] || "record"} on this site is named "${raw}".` + (out.closest ? " closest is the one record clearly closest to the words." : out.similar.length ? " similar holds the closest records, best first." : "");
   } else if (kinds.length > 1) {
     out.message = `"${raw}" names a ${kinds.join(" and a ")}: ask the user which one.`;
   }
