@@ -10043,7 +10043,7 @@
             "name": "english_name",
             "in": "query",
             "required": false,
-            "description": "The record's words in English, for words in another language. Both are searched.",
+            "description": "Sent whenever the user writes in a language other than English: the record's words translated into English, a compound word as its English words. Both names are searched.",
             "schema": {
               "type": "string"
             }

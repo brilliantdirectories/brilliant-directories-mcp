@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.787] - 2026-12-07
+
+### Changed
+- `searchByName` `english_name`: sent whenever the user writes in another language, a compound word as its English words.
+
 ## [6.59.786] - 2026-12-07
 
 ### Added
