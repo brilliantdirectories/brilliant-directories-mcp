@@ -3696,6 +3696,44 @@ async function wdgVideoWhich(config, tool, args, orig) {
     + (hand ? `The hero video is built by hand: it does not cover the hero on phones and shows YouTube's player. Rebuild it in widget ${id} from getDesignSettings {block: "hero.background"}, which covers the hero at every size, hides the player and can play on computers only. ` : `The hero video is changed in widget ${id}, with the markup from getDesignSettings {block: "hero.background"}. `)
     + `If the user said the hero, the top of the page or the background video, change widget ${id}. If they did not say which, ask them. To change this widget's video anyway, send the same call with own_video: true.`;
 }
+// The hero video kit shares its widget's fields with other hero design. A save that takes the kit's markup out
+// takes its CSS rules and script out with it, and nothing else: a cleared field holding other content keeps it.
+function wdgKitCut(f, t) {
+  if (f === "widget_data") return t.replace(/<div\b[^>]*\bhero-bg-video\b[^>]*>[\s\S]*?<\/div>/gi, "");
+  if (f === "widget_javascript") return t.replace(/<script\b[^>]*>(?:(?!<\/script>)[\s\S])*?hero-bg-video[\s\S]*?<\/script>/gi, "");
+  const sc = pcssScan(t);
+  if (sc.error) return null;
+  let out = t;
+  for (const r of sc.rules.slice().reverse()) if (/hero-bg-video/.test(r.sel)) out = out.slice(0, r.selStart) + out.slice(r.end);
+  return out.replace(/@media[^{}]*\{\s*\}/g, "");
+}
+async function wdgClearKeeps(config, tool, args, cl, orig) {
+  const gone = cl.indexOf("widget_data") >= 0 || (typeof args.widget_data === "string" && !/hero-bg-video/.test(args.widget_data));
+  if (tool !== "updateWidget" || !gone || !/^\d+$/.test(String(args.widget_id))) return null;
+  let o = orig;
+  if (!o || typeof o.widget_data !== "string") {
+    const r = await makeRequest(config, "GET", `/api/v2/data_widgets/get/${Number(args.widget_id)}`, null, null).catch(() => null);
+    o = r && r.body && (Array.isArray(r.body.message) ? r.body.message[0] : r.body.message && typeof r.body.message === "object" ? r.body.message : null);
+    if (!o) return null;
+  }
+  if (!/hero-bg-video/.test(String(o.widget_data || ""))) return null;
+  const kept = [];
+  for (const f of ["widget_data", "widget_style", "widget_javascript"]) {
+    const inCl = cl.indexOf(f) >= 0;
+    const t = !inCl && typeof args[f] === "string" ? args[f] : String(o[f] || "");
+    if (!/hero-bg-video/.test(t)) continue;
+    const rest = wdgKitCut(f, t);
+    if (rest === null) continue;
+    if (!rest.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|#first_container\s*\{\s*position\s*:\s*relative\s*;?\s*\}/g, "").trim()) {
+      if (!inCl) { delete args[f]; cl.push(f); }
+      continue;
+    }
+    args[f] = rest;
+    if (inCl) cl.splice(cl.indexOf(f), 1);
+    kept.push(f);
+  }
+  return kept.length ? kept : null;
+}
 // A homepage can show two forms: the hero search and a widget's own (a lead form, say). "Make the location field required"
 // fits both, so a save that makes more fields required in a homepage widget while the hero shows a search stops and names both.
 // Counted: the required attribute on a field, or a script setting it; a "required" class, label or sentence is not.
@@ -12249,6 +12287,7 @@ async function main() {
         if (cr.problems) return { content: [{ type: "text", text: JSON.stringify({ status: "refused", problems: cr.problems }) }], isError: true };
       }
       let _widgetReplace = null;
+      let _clearKept = null;
       if (name === "updateWidget" && args && typeof args === "object" && (args.replace !== undefined || (udsYes(args.customize) && (args.widget_id === undefined || args.widget_id === null || args.widget_id === "")))) {
         const rp = await widgetReplacePrepare(config, args);
         if (rp.problems) return { content: [{ type: "text", text: JSON.stringify({ status: "refused", problems: rp.problems }) }], isError: true };
@@ -12487,6 +12526,8 @@ async function main() {
         if (kit) return { content: [{ type: "text", text: JSON.stringify({ status: "error", message: kit }) }], isError: true };
         const vwhich = await wdgVideoWhich(config, name, args, _widgetReplace && _widgetReplace.orig).catch(() => null);
         if (vwhich) return { content: [{ type: "text", text: JSON.stringify({ status: "error", message: vwhich }) }], isError: true };
+        if (!clearFields) clearFields = [];
+        _clearKept = await wdgClearKeeps(config, name, args, clearFields, _widgetReplace && _widgetReplace.orig).catch(() => null);
         delete args.own_form;
         delete args.own_video;
         delete args.own_icons;
@@ -13096,6 +13137,7 @@ async function main() {
         result.body.replaced = _widgetReplace.replaced;
         result.body.undo = replaceUndoAsSent(_widgetReplace, args);
       }
+      if (_clearKept && result.body && typeof result.body === "object" && result.body.status === "success") result.body.kept = `Only the hero video kit was removed from ${_clearKept.join(", ")}; the rest of ${_clearKept.length > 1 ? "those fields" : "that field"} stays as it was.`;
       if ((name === "createWidget" || name === "updateWidget") && args && typeof args.widget_data === "string" && args.widget_data.includes("<?") && result.body && typeof result.body === "object" && result.body.status === "success") {
         const row = Array.isArray(result.body.message) ? result.body.message[0] : result.body.message;
         const wid = (row && typeof row === "object" && row.widget_id) || args.widget_id;

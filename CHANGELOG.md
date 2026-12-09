@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.790] - 2026-12-09
+
+### Fixed
+- `updateWidget`: taking the hero background video out of its widget (clearing `widget_data`, or saving `widget_data` without it) takes the video's CSS rules and script out with it and keeps everything else in the widget. Before, clearing `widget_style` with the video also removed the rest of the hero's design CSS kept in that field. The design settings map note for `hero.background` says how to take the video out.
+
 ## [6.59.789] - 2026-12-09
 
 ### Added
