@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.789] - 2026-12-09
+
 ### Added
 - `updateDesignSettings` `css_rules`: rules for `website_css` by selector, in the shape of `updatePageCss` rules. A rule already there for that selector (and media) is changed in place and keeps the properties the entry leaves out; a selector written more than once is changed at its last rule; a new one goes at the end. Saved as the whole field, with the usual checks and undo.
 - `updateWidget` `css_rules`: the same for `widget_style` of the site's own widget. BD's own widget is refused, with the two places its styles go (`updateDesignSettings` `css_rules`, `updatePageCss`).
