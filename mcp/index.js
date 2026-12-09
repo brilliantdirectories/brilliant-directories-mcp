@@ -4634,6 +4634,16 @@ async function udsCheck(config, ds, idx, e, R, addons, lists) {
   }
   if (f.site && f.site.startsWith("menus") && f.d !== undefined && v === dsExpand(ds.m, f.d)) return null;
   if (f.site) return f.t === "hidden" && v === "" ? null : udsSiteProblem(config, lists, f.site, v, R, label);
+  // A number between two steps of a numeric scale (.45 on 0, .1 … 1) is saved as the nearest step, the higher on a tie;
+  // a list of whole numbers or codes (1 = Left, 2 = Right) still refuses.
+  const nums = opts.length > 2 && opts.every((o) => /^-?(\d+\.?\d*|\.\d+)$/.test(o[0])) && /^-?(\d+\.?\d*|\.\d+)$/.test(v) && opts.some((o) => Number(o[0]) % 1 !== 0) ? opts.map((o) => [Number(o[0]), o[0]]).sort((a, b) => a[0] - b[0]) : null;
+  if (nums && Number(v) > nums[0][0] && Number(v) < nums[nums.length - 1][0] && Number(v) % 1 !== 0) {
+    const n = Number(v);
+    const up = nums.findIndex((o) => o[0] > n);
+    const pick = n - nums[up - 1][0] < nums[up][0] - n - 1e-9 ? nums[up - 1] : nums[up];
+    e.value = pick[1];
+    return null;
+  }
   if (opts.length) return `${udsShow(v)} is not an option for ${label}. Options: ${udsCap(opts.map((o) => JSON.stringify(o[0])))}.` + (f.n === "{row}" ? ` ${UDS_ROW_WIDGET}` : "");
   return null;
 }
@@ -11533,7 +11543,7 @@ async function main() {
     const { name } = request.params;
     let args = request.params.arguments;
     if (inputValidators[name]) {
-      const parsed = inputValidators[name].safeParse(args || {});
+      const parsed = await inputValidators[name].safeParseAsync(args || {});
       if (!parsed.success) {
         const message = new McpError(ErrorCode.InvalidParams, `Input validation error: Invalid arguments for tool ${name}: ${getParseErrorMessage(parsed.error)}`).message;
         return { content: [{ type: "text", text: message }], isError: true };

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.791] - 2026-12-09
+
+### Changed
+- `updateDesignSettings`: a number between two steps of a decimal scale (such as `.45` for Overlay Color Visibility, whose steps are 0, .1 … 1) is saved as the nearest step, the higher on a tie, instead of refused. The result shows the saved value. Values outside the scale and lists of whole numbers or codes are still refused.
+
+### Fixed
+- A refused call now names its missing fields in the same order as the hosted server: arguments are checked the same way (asynchronously) on both.
+
 ## [6.59.790] - 2026-12-09
 
 ### Fixed
