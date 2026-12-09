@@ -10705,15 +10705,27 @@ async function _validateProfileSearchResultsSegments(config, args, effectiveSeoT
   if (segments.length === 0) return null;
 
   // Pre-fetch countries once (no country_filename column — derive slug from name)
+  // A country's URL segment is its name through BD's sanitize(): punctuation dropped, spaces to dashes, lowercase.
+  const countrySlug = (name) => String(name || "").replace(/[~`!@#$%^&*()_=+\[\]{}\\|;:"',<.>\/?]/g, "").trim().replace(/\s+/g, "-").replace(/---/g, "-").replace(/--/g, "-").toLowerCase();
   let countries = null;
   let countryProbeFailed = false;
   const tryCountry = async (seg) => {
     if (countries === null && !countryProbeFailed) {
       try {
-        const r = await makeRequest(config, "GET", "/api/v2/list_countries/get", { limit: 250 }, null);
-        countries = (r && r.body && Array.isArray(r.body.message))
-          ? r.body.message.map((c) => String(c.country_name || "").toLowerCase().replace(/\s+/g, "-"))
-          : [];
+        // BD returns at most 100 rows a page and has about 250 countries: read every page. A page that fails or the 10-page cap
+        // makes the list incomplete, so the check counts as not run (write allowed with a warning) rather than refusing a real country.
+        const all = [];
+        let page = "";
+        for (let n = 0; ; n++) {
+          if (n === 10) throw new Error("country list longer than 10 pages");
+          const r = await makeRequest(config, "GET", "/api/v2/list_countries/get", page ? { limit: 100, page } : { limit: 100 }, null);
+          const body = r && r.body;
+          if (!body || !Array.isArray(body.message)) throw new Error("country list page missing");
+          for (const c of body.message) all.push(countrySlug(c.country_name));
+          page = typeof body.next_page === "string" ? body.next_page : "";
+          if (!page) break;
+        }
+        countries = all;
       } catch {
         countryProbeFailed = true;
         countries = [];
@@ -10759,7 +10771,7 @@ async function _validateProfileSearchResultsSegments(config, args, effectiveSeoT
       // Fall open only if EVERY probe attempt for THIS segment failed
       // transiently (BD outage / per-key permission gating). Per-segment
       // counters — accumulating across segments would mask real rejects.
-      if (segProbeAttempts > 0 && segProbeFailures === segProbeAttempts) {
+      if (segProbeAttempts > 0 && (segProbeFailures === segProbeAttempts || (floor === 0 && countryProbeFailed))) {
         return { ok: true, segment_warning: `profile_search_results segment validation could not run on '${args.filename}' — BD probes failed transiently. Page write allowed; verify the slug renders publicly post-write.` };
       }
       return {

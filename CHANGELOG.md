@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.792] - 2026-12-09
+
+### Fixed
+- `createWebPage` / `updateWebPage` with `seo_type` `profile_search_results`: the country segment is checked against every page of the site's countries, each slugged as BD's own URLs are (punctuation dropped, spaces to dashes, lowercase). The check read only the first 100 (to Honduras) and kept punctuation, so 155 of 249 countries, the United States among them, were refused as not a country (`united-states/nebraska/omaha`). A country list that cannot be read in full now lets the write through with a warning instead of refusing it.
+
 ## [6.59.791] - 2026-12-09
 
 ### Changed
