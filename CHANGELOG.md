@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.795] - 2026-12-12
+
+### Changed
+
+- hero.search_box recipe: the joined look also draws the box behind the search with no background, border, shadow or padding, whatever custom_32, search_box_padding or other CSS say. It is one more rule in the recipe, saved and undone with the recipe's other rules.
+- updateDesignSettings: a call that sets custom_32 to 0 or empty also sets search_box_padding to 0 unless the call sends it (the mirror of padding under 8 setting custom_32 to 0).
+
 ## [6.59.794] - 2026-12-12
 
 ### Reverted

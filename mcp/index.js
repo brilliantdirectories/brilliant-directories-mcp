@@ -4842,6 +4842,12 @@ function udsHeroText(idx, entries, R, named) {
     R.custom_32 = "0";
     out.notes.push("custom_32 set to 0: search_box_padding under 8 puts the fields on the box edge. Send custom_32 in the same call to keep the box.");
   }
+  const vis = entries.find((e) => e.name === "custom_32");
+  if (vis && (vis.value === "0" || vis.value === "") && !pad && val("search_box_padding") !== "0") {
+    entries.push({ name: "search_box_padding", value: "0" });
+    R.search_box_padding = "0";
+    out.notes.push("search_box_padding set to 0: with custom_32 hiding the box, its padding is only empty space around the search. Send search_box_padding in the same call to keep it.");
+  }
   if (!entries.some((e) => e.name === "custom_32") || shown()) return out;
   const head = val("custom_26");
   if (!head) return out;
@@ -5423,7 +5429,7 @@ async function updateDesignSettings(config, args) {
     want.add(e.name);
     udsClauseNames(ds, x.f.used, x.N, want);
   }
-  if (entries.some((e) => e.name === "custom_32" || e.name === "search_box_padding")) for (const n of ["custom_32", "custom_26"].concat(UDS_HERO_TEXT)) want.add(n);
+  if (entries.some((e) => e.name === "custom_32" || e.name === "search_box_padding")) for (const n of ["custom_32", "custom_26", "search_box_padding"].concat(UDS_HERO_TEXT)) want.add(n);
   const c = await udsContext(config, Array.from(want));
   if (c.error) return { status: "error", message: c.error };
   const cur = c.cur;
