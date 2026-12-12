@@ -1619,7 +1619,7 @@ function pcssRecipe(args, cur) {
     return r.media ? { selector: r.selector, media: r.media, css } : { selector: r.selector, css };
   });
   const own = new Set(all.map(([r]) => key(r)));
-  return { args: { rules }, recipe: b.id, own, font: Object.prototype.hasOwnProperty.call(vals, "font_size"), layout: ["joined", "button_below"].some((k) => Object.prototype.hasOwnProperty.call(vals, k)), wipe, radius: Object.prototype.hasOwnProperty.call(vals, "radius"), looks: looks.filter((k) => lookOn[k] === true), flush_on: lookOn.flush === true && !st.on.flush, ...(required !== undefined ? { foot: (f) => pcssReqFoot(R, f, required) } : {}) };
+  return { args: { rules }, recipe: b.id, own, font: Object.prototype.hasOwnProperty.call(vals, "font_size"), layout: ["joined", "button_below"].some((k) => Object.prototype.hasOwnProperty.call(vals, k)), wipe, radius: Object.prototype.hasOwnProperty.call(vals, "radius"), looks: looks.filter((k) => lookOn[k] === true), flush_on: lookOn.flush === true && !st.on.flush, box_off: lookOn.joined === true && !st.on.joined && args.user_named !== true, ...(required !== undefined ? { foot: (f) => pcssReqFoot(R, f, required) } : {}) };
 }
 const PCSS_HAND_MSG = "These rules on the page were written by hand and break the hero search: they set the spacing of the bar or the button, which overrides inset, height and radius, or give the bar a corner over 28px where it stacks, which makes it an oval, or put the fields side by side on phones, where they stack, or set the button's width where it stacks, which pushes it past the bar, or set the corners of the bar, a field or the button, which the recipe rounds from its radius value so each fits inside the other (keep those only when the user asked for that shape), or give the bar, a field or the button corners of different sizes (keep those only when the user asked for that shape), or draw a field or button icon by hand, or move a field's text over for one, which field_icons and button_icon do. Remove each one: call updatePageCss with rules, each with its selector, its media when listed, and css set to \"\".";
 // Rules on the page, outside the recipe, that set the search bar's or button's spacing: they override inset, height and radius.
@@ -1903,7 +1903,7 @@ async function updatePageCss(config, args) {
       annotateAutoRefresh(out, refresh);
       if (plan.undo.length) out.undo = Object.assign({ seo_id: Number(page.seo_id), rules: plan.undo }, rec.recipe ? { recipe_undo: true } : {});
       out.notes = PCSS_NOTES;
-      if (rec.flush_on) out.design_settings = await updateDesignSettings(config, { settings: { custom_32: "0" } }).catch((err) => ({ status: "error", message: String((err && err.message) || err) }));
+      if (rec.flush_on || rec.box_off) out.design_settings = await updateDesignSettings(config, { settings: rec.box_off ? { custom_32: "0", search_box_padding: "0" } : { custom_32: "0" } }).catch((err) => ({ status: "error", message: String((err && err.message) || err) }));
       return out;
     }
     return fail("Nothing was written. This page's CSS changed while it was being read. Call again.");

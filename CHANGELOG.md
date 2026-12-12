@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.793] - 2026-12-12
+
+### Changed
+
+- updatePageCss recipe hero.search_box: turning the joined look on also sets custom_32 and search_box_padding to 0, so no box or empty space shows around the new bar. A call with user_named: true (the user asked for that box) keeps it.
+
 ## [6.59.792] - 2026-12-09
 
 ### Fixed
