@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.794] - 2026-12-12
+
+### Reverted
+
+- The 6.59.793 change to the hero.search_box recipe (turning joined on also set custom_32 and search_box_padding to 0). That extra settings write happened inside the recipe call, so an assistant that keeps an undo log for each call could not take back the owner's earlier settings change.
+
 ## [6.59.793] - 2026-12-12
 
 ### Changed
