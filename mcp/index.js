@@ -1002,6 +1002,29 @@ function pcssHeroClip(css) {
   return null;
 }
 
+// The box behind the hero search is drawn by custom_33, custom_32 and search_box_padding; the joined recipe draws none.
+// Hand CSS that draws it again is refused; a rule already in `kept` (the stored CSS) is left alone.
+function pcssHeroBox(css, kept) {
+  const re = /([^{}]+)\{([^{}]*)\}/g;
+  const key = (s, b) => s.replace(/\s+/g, "") + "{" + b.replace(/\s+/g, "") + "}";
+  const old = new Set();
+  let m;
+  if (kept) while ((m = re.exec(kept))) old.add(key(m[1], m[2]));
+  re.lastIndex = 0;
+  while ((m = re.exec(css))) {
+    const sel = m[1].replace(/\s+/g, " ").trim();
+    if (sel.startsWith("@") || old.has(key(m[1], m[2]))) continue;
+    if (!pcssSplitCommas(sel).some((part) => /(?:#first_container|\.homepage_settings|\.hero_section_container)\b.*\.search_box(?![\w-])[^\s>+~]*\s*$/.test(part))) continue;
+    const drawn = m[2].split(";").map((d) => /^\s*([\w-]+)\s*:\s*(.*?)\s*(?:!important)?\s*$/i.exec(d)).find((d) => d && (
+      (/^background(?:-color|-image)?$/i.test(d[1]) && !/^(?:none|transparent|initial|unset|inherit)\b|^rgba?\([^)]*,\s*0(?:\.0+)?\s*\)$|^hsla?\([^)]*,\s*0(?:\.0+)?\s*\)$/i.test(d[2])) ||
+      (/^border(?:-(?:top|right|bottom|left))?(?:-width)?$/i.test(d[1]) && !/^(?:0(?:px)?|none|hidden)\b/i.test(d[2])) ||
+      (/^box-shadow$/i.test(d[1]) && !/^none\b/i.test(d[2]))
+    ));
+    if (drawn) return `\`${sel.slice(0, 160)}\` draws the box behind the hero search (${drawn[1]}). That box comes from design settings: custom_33 is its color, custom_32 its visibility (0 hides it) and search_box_padding its padding; set them with updateDesignSettings. For a modern search with no box, use updatePageCss {recipe: "hero.search_box"} with the joined look.`;
+  }
+  return null;
+}
+
 // Checks 1 to 6 of the tool's contract. Returns { entries } or { refused: [messages] }.
 // The hero search form as the homepage prints it: its parts in order (field_icons entry N styles part N), each part's
 // fields, and whether the part's own markup draws an icon. null when the page or the form cannot be read.
@@ -1129,7 +1152,7 @@ function pcssValidate(args, lim) {
       refused.push("`" + selector.slice(0, 160) + "`: " + broken + ". Nothing would change on the page; send it corrected.");
       continue;
     }
-    const star = pcssStarDisplay(`${selector}{${css}}`) || pcssHeroClip(`${selector}{${css}}`);
+    const star = pcssStarDisplay(`${selector}{${css}}`) || pcssHeroClip(`${selector}{${css}}`) || pcssHeroBox(`${selector}{${css}}`);
     if (star) { refused.push(star); continue; }
     // A recipe rule is rewritten whole by the next recipe call, so what a hand edit adds to it is lost then.
     if (!lim && css.trim() !== "" && pcssRecipeKeys().has(pcssNorm(selector, false) + "|" + (media ? pcssNorm(media, true) : ""))) {
@@ -5467,7 +5490,7 @@ async function updateDesignSettings(config, args) {
   }
   const lists = {};
   for (const e of plan) {
-    const p = await udsCheck(config, ds, idx, e, R, c.addons, lists);
+    const p = (e.name === "website_css" && pcssHeroBox(String(e.value || ""), String(cur.website_css || ""))) || await udsCheck(config, ds, idx, e, R, c.addons, lists);
     if (p) problems.push({ name: e.name, problem: p });
   }
   const cross = await udsCross(config, ds, plan.filter((e) => idx.has(e.name)), R, lists, new Set(problems.map((p) => p.name)), rows ? rows.view : null);

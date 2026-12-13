@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.796] - 2026-12-12
+
+### Changed
+
+- updatePageCss and updateDesignSettings (css_rules and website_css): CSS that gives the box behind the hero search a background, border or shadow is refused. That box comes from design settings (custom_33 color, custom_32 visibility, search_box_padding), and the joined hero.search_box look draws none. Rules already stored in website_css are left alone.
+
 ## [6.59.795] - 2026-12-12
 
 ### Changed
