@@ -801,7 +801,7 @@ function pcssHeroDivider(selector, decls) {
     for (let i = 0; i < 5; i++) q = q.replace(/\([^()]*\)/g, "");
     q = q.replace(/\s*([>+~])\s*/g, "$1").trim();
     const last = q.split(/[\s>+~]/).pop() || "";
-    const onPart = /form:has[^\s>+~]*(?:>\.row[^\s>+~]*)?>[^\s>+~]+(?:[+~][^\s>+~]+)*$/.test(q) || /^(?:input|select)(?![\w-])|\.form-control|\.select2-choice|\.dropdown-toggle|\.btn_home_search/.test(last);
+    const onPart = (/form:has[^\s>+~]*(?:>\.row[^\s>+~]*)?>[^\s>+~]+(?:[+~][^\s>+~]+)*$/.test(q) && !/form:has[^\s>+~]*>\.row[^\s>+~]*$/.test(q)) ||/^(?:input|select)(?![\w-])|\.form-control|\.select2-choice|\.dropdown-toggle|\.btn_home_search/.test(last);
     return onPart && (pseudo ? side || thin : side || grad);
   });
 }
@@ -1814,12 +1814,20 @@ function pcssHeroContrast(entries, css) {
 }
 // Only the joined look gives the hero search form (or its .row) corners and a fill; otherwise the form is a square
 // container around separate fields and button, and a hand background, border or shadow on it draws a square panel.
+// Joined, the bar is the form only when it has no > .row (Property Search has one): a fill on the bare form is square there.
+const PCSS_HERO_BAR = "#first_container form:has(.btn_home_search):not(:has(> .row)):not(#_#_#_#_#_#_), #first_container form:has(.btn_home_search) > .row:not(#_#_#_#_#_#_)";
 function pcssHeroBare(entries, css) {
+  let joined;
   try {
-    if (pcssRecipeState(dsLoad().m.blocks.find((x) => x.id === "hero.search_box").recipe, css).on.joined) return [];
+    joined = pcssRecipeState(dsLoad().m.blocks.find((x) => x.id === "hero.search_box").recipe, css).on.joined;
   } catch { return []; }
-  const e = entries.find((x) => x.decls.length && pcssPaints(x.decls) && pcssSplitCommas(x.selector).some((p) => p.includes("form:has(.btn_home_search)") && /\bform(?:\s*>\s*\.row)?$/.test(p.trim().replace(/:(?:has|not)\((?:[^()]|\([^()]*\))*\)/g, ""))));
-  return e ? ["`" + e.selector.slice(0, 160) + "` gives the hero search form a " + pcssPaints(e.decls) + ", but this search is not joined: its fields and button are separate pieces and the form around them has no corners, so this draws a square panel behind them. For one bar (a pill), first call updatePageCss {recipe: \"hero.search_box\", values: {joined: true}}: the form then becomes the bar, with the recipe's corners at every width, and this rule colours it. Otherwise colour the fields and the button themselves."] : [];
+  const end = joined ? /\bform$/ : /\bform(?:\s*>\s*\.row)?$/;
+  const e = entries.find((x) => x.decls.length && pcssPaints(x.decls) && pcssSplitCommas(x.selector).some((p) => p.includes("form:has(.btn_home_search)") && !(joined && /:not\(:has\(\s*>\s*\.row\s*\)\)/.test(p)) && end.test(p.trim().replace(/:(?:has|not)\((?:[^()]|\([^()]*\))*\)/g, ""))));
+  if (!e) return [];
+  const sel = "`" + e.selector.slice(0, 160) + "` gives the hero search form a " + pcssPaints(e.decls);
+  return [joined
+    ? sel + ", but in searches whose form holds a .row (Property Search and others) the bar is that .row, not the form, so this draws a square panel behind the rounded bar. Send the rule on the bar, which fits every search layout: `" + PCSS_HERO_BAR + "`."
+    : sel + ", but this search is not joined: its fields and button are separate pieces and the form around them has no corners, so this draws a square panel behind them. For one bar (a pill), first call updatePageCss {recipe: \"hero.search_box\", values: {joined: true}}, then send the rule on the bar: `" + PCSS_HERO_BAR + "`. Otherwise colour the fields and the button themselves."];
 }
 // The recipe's first write brings its whole look (pill fields, sizes, layout). A call that only changes the icons of
 // fields whose text label prints BD's icon (Beds fa-bed) gets the glyph swap for those icons instead (60030).

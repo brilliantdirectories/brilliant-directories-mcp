@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.799] - 2026-12-13
+
+### Fixed
+- `updatePageCss` refuses a hand background, border or shadow on the bare hero search form while the search is joined as well: in searches whose form holds a `.row` (Property Search and others) the bar is that `.row`, so a fill on the form drew a square panel behind the rounded bar. Both refusals now name the bar selector that fits every layout (`form:has(.btn_home_search):not(:has(> .row))` and `form:has(.btn_home_search) > .row`).
+- The hand-divider check no longer reads the `.row` directly under the hero search form as a field, so a gradient on the bar is no longer refused as a divider line.
+
 ## [6.59.798] - 2026-12-13
 
 ### Fixed
