@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.797] - 2026-12-13
+
+### Fixed
+- `updateWebPage` no longer adds, changes or drops hero search rules in `content_css` (whole field or `replace`): those rules belong to `updatePageCss`, whose checks keep the search recipe whole. Hand edits there had turned a one-row pill into a square panel with separate pills. Rules outside the hero search, and `createWebPage`, are unchanged.
+
 ## [6.59.796] - 2026-12-12
 
 ### Changed

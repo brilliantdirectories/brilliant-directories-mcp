@@ -1025,6 +1025,25 @@ function pcssHeroBox(css, kept) {
   return null;
 }
 
+// Hero search rules in a page's content_css belong to updatePageCss, whose checks keep the recipe whole; a content_css
+// update that adds, changes or drops one would skip them. `kept` is the stored content_css.
+function pcssHeroHand(css, kept) {
+  const rules = (t) => {
+    const out = [];
+    const re = /([^{}]+)\{([^{}]*)\}/g;
+    let m;
+    while ((m = re.exec(t || ""))) {
+      const sel = m[1].replace(/\s+/g, " ").trim();
+      if (!sel.startsWith("@") && pcssSplitCommas(sel).some((p) => /btn_home_search|(?:#first_container|\.homepage_settings|\.hero_section_container)\b.*\.search_box(?![\w-])/.test(p))) out.push(sel + "{" + m[2].replace(/\s+/g, "") + "}");
+    }
+    return out.sort();
+  };
+  const now = rules(css), was = rules(kept);
+  if (now.join("\n") === was.join("\n")) return null;
+  const sel = (now.find((k) => !was.includes(k)) || was.find((k) => !now.includes(k)) || now[0] || was[0]).split("{")[0];
+  return `\`${sel.slice(0, 160)}\` styles the hero search, which content_css does not change: send content_css with the hero search rules exactly as stored. Change the search with updatePageCss on this page: {recipe: "hero.search_box", values: {...}} for its look (joined, radius, height, colours, icons), or rules of your own starting with #first_container form:has(.btn_home_search).`;
+}
+
 // Checks 1 to 6 of the tool's contract. Returns { entries } or { refused: [messages] }.
 // The hero search form as the homepage prints it: its parts in order (field_icons entry N styles part N), each part's
 // fields, and whether the part's own markup draws an icon. null when the page or the form cannot be read.
@@ -12387,7 +12406,14 @@ async function main() {
         if (dead) return { content: [{ type: "text", text: JSON.stringify({ status: "refused", problems: [dead] }) }], isError: true };
       }
       if ((name === "createWebPage" || name === "updateWebPage") && args && typeof args.content_css === "string") {
-        const star = pcssStarDisplay(args.content_css) || pcssHeroClip(args.content_css);
+        let kept = _widgetReplace && _widgetReplace.orig ? _widgetReplace.orig.content_css : undefined;
+        if (kept === undefined && name === "updateWebPage" && /^\d+$/.test(String(args.seo_id))) {
+          let r = null;
+          try { r = await makeRequest(config, "GET", `/api/v2/list_seo/get/${args.seo_id}`, null, null); } catch { r = null; }
+          const row = r && r.status === 200 && r.body && r.body.status === "success" ? (Array.isArray(r.body.message) ? r.body.message[0] : r.body.message) : null;
+          if (row && row.seo_id) kept = String(row.content_css || "");
+        }
+        const star = pcssStarDisplay(args.content_css) || pcssHeroClip(args.content_css) || (kept === undefined ? null : pcssHeroHand(args.content_css, kept));
         if (star) return { content: [{ type: "text", text: JSON.stringify({ status: "refused", problems: [star] }) }], isError: true };
       }
 
