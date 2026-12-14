@@ -1002,6 +1002,15 @@ function pcssHeroClip(css) {
   return null;
 }
 
+// The first declaration that gives an element a visible surface (background, border or shadow): its property name.
+function pcssPaints(decls) {
+  const d = decls.map((x) => /^\s*([\w-]+)\s*:\s*(.*?)\s*(?:!important)?\s*$/i.exec(x)).find((x) => x && (
+    (/^background(?:-color|-image)?$/i.test(x[1]) && !/^(?:none|transparent|initial|unset|inherit)\b|^rgba?\([^)]*,\s*0(?:\.0+)?\s*\)$|^hsla?\([^)]*,\s*0(?:\.0+)?\s*\)$/i.test(x[2])) ||
+    (/^border(?:-(?:top|right|bottom|left))?(?:-width)?$/i.test(x[1]) && !/^(?:0(?:px)?|none|hidden)\b/i.test(x[2])) ||
+    (/^box-shadow$/i.test(x[1]) && !/^none\b/i.test(x[2]))
+  ));
+  return d ? d[1] : null;
+}
 // The box behind the hero search is drawn by custom_33, custom_32 and search_box_padding; the joined recipe draws none.
 // Hand CSS that draws it again is refused; a rule already in `kept` (the stored CSS) is left alone.
 function pcssHeroBox(css, kept) {
@@ -1015,12 +1024,8 @@ function pcssHeroBox(css, kept) {
     const sel = m[1].replace(/\s+/g, " ").trim();
     if (sel.startsWith("@") || old.has(key(m[1], m[2]))) continue;
     if (!pcssSplitCommas(sel).some((part) => /(?:#first_container|\.homepage_settings|\.hero_section_container)\b.*\.search_box(?![\w-])[^\s>+~]*\s*$/.test(part))) continue;
-    const drawn = m[2].split(";").map((d) => /^\s*([\w-]+)\s*:\s*(.*?)\s*(?:!important)?\s*$/i.exec(d)).find((d) => d && (
-      (/^background(?:-color|-image)?$/i.test(d[1]) && !/^(?:none|transparent|initial|unset|inherit)\b|^rgba?\([^)]*,\s*0(?:\.0+)?\s*\)$|^hsla?\([^)]*,\s*0(?:\.0+)?\s*\)$/i.test(d[2])) ||
-      (/^border(?:-(?:top|right|bottom|left))?(?:-width)?$/i.test(d[1]) && !/^(?:0(?:px)?|none|hidden)\b/i.test(d[2])) ||
-      (/^box-shadow$/i.test(d[1]) && !/^none\b/i.test(d[2]))
-    ));
-    if (drawn) return `\`${sel.slice(0, 160)}\` draws the box behind the hero search (${drawn[1]}). That box comes from design settings: custom_33 is its color, custom_32 its visibility (0 hides it) and search_box_padding its padding; set them with updateDesignSettings. For a modern search with no box, use updatePageCss {recipe: "hero.search_box"} with the joined look.`;
+    const drawn = pcssPaints(m[2].split(";"));
+    if (drawn) return `\`${sel.slice(0, 160)}\` draws the box behind the hero search (${drawn}). That box comes from design settings: custom_33 is its color, custom_32 its visibility (0 hides it) and search_box_padding its padding; set them with updateDesignSettings. For a modern search with no box, use updatePageCss {recipe: "hero.search_box"} with the joined look.`;
   }
   return null;
 }
@@ -1807,6 +1812,15 @@ function pcssHeroContrast(entries, css) {
   }
   return out;
 }
+// Only the joined look gives the hero search form (or its .row) corners and a fill; otherwise the form is a square
+// container around separate fields and button, and a hand background, border or shadow on it draws a square panel.
+function pcssHeroBare(entries, css) {
+  try {
+    if (pcssRecipeState(dsLoad().m.blocks.find((x) => x.id === "hero.search_box").recipe, css).on.joined) return [];
+  } catch { return []; }
+  const e = entries.find((x) => x.decls.length && pcssPaints(x.decls) && pcssSplitCommas(x.selector).some((p) => p.includes("form:has(.btn_home_search)") && /\bform(?:\s*>\s*\.row)?$/.test(p.trim().replace(/:(?:has|not)\((?:[^()]|\([^()]*\))*\)/g, ""))));
+  return e ? ["`" + e.selector.slice(0, 160) + "` gives the hero search form a " + pcssPaints(e.decls) + ", but this search is not joined: its fields and button are separate pieces and the form around them has no corners, so this draws a square panel behind them. For one bar (a pill), first call updatePageCss {recipe: \"hero.search_box\", values: {joined: true}}: the form then becomes the bar, with the recipe's corners at every width, and this rule colours it. Otherwise colour the fields and the button themselves."] : [];
+}
 // The recipe's first write brings its whole look (pill fields, sizes, layout). A call that only changes the icons of
 // fields whose text label prints BD's icon (Beds fa-bed) gets the glyph swap for those icons instead (60030).
 function pcssLabelSwap(a, css, html) {
@@ -1899,7 +1913,7 @@ async function updatePageCss(config, args) {
       const R = page.css;
       const clean = rec.recipe ? pcssHeroClean(R, rec.own, rec.font, rec.layout, rec.wipe, rec.radius) : { css: R, removed: [] };
       const base = rec.recipe ? clean.css : pcssRecipeRefresh(clean.css);
-      const unread = rec.recipe ? [] : pcssHeroContrast(checked.entries, base);
+      const unread = rec.recipe ? [] : pcssHeroContrast(checked.entries, base).concat(pcssHeroBare(checked.entries, base));
       if (unread.length) return fail("Nothing was written. " + unread.join(" "), { refused: unread });
       const plan = pcssPlan(base, rec.recipe ? checked.entries : pcssNestCorners(checked.entries, base), !rec.recipe);
       if (plan.refused) return fail("Nothing was written. " + plan.refused.join(" "), { refused: plan.refused });

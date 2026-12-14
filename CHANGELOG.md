@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.798] - 2026-12-13
+
+### Fixed
+- `updatePageCss` refuses a hand background, border or shadow on the hero search form (or its `.row`) while the search recipe is not joined. In that look the form has no corners around the separate fields and button, so the fill drew a square panel behind two pills. The refusal points to `values: {joined: true}`, after which the same rule colours a rounded bar. The background/border/shadow test is now one helper (`pcssPaints`) shared with `pcssHeroBox`.
+
 ## [6.59.797] - 2026-12-13
 
 ### Fixed
