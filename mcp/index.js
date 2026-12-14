@@ -1893,8 +1893,10 @@ function pcssLabelFold(css, html, vals) {
 }
 async function updatePageCss(config, args) {
   const fail = (message, extra) => ({ status: "error", message, ...(extra || {}) });
-  const pre = args && args.recipe !== undefined && args.recipe !== null && (args.seo_id === undefined || args.seo_id === null || args.seo_id === "") ? await pcssReadPage(config, null) : null;
+  const pre = args && args.recipe !== undefined && args.recipe !== null ? await pcssReadPage(config, null) : null;
   if (pre && pre.error) return fail("Nothing was written. " + pre.error);
+  // The Home page is the seo_type home record, whatever its id: a recipe call naming that page's own seo_id is the same call.
+  if (pre && /^\s*\d+\s*$/.test(String(args.seo_id)) && String(Number(args.seo_id)) === pre.seo_id) { args = { ...args }; delete args.seo_id; }
   const rec = pcssRecipe(args || {}, pre ? pre.css : "");
   if (rec.refused) return fail("Nothing was written. " + rec.refused.join(" "), { refused: rec.refused });
   const html = pre ? await pcssHomeHtml(String(config.apiUrl || "")) : null;

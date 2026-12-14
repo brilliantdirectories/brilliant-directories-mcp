@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.800] - 2026-12-14
+
+### Fixed
+- `updatePageCss` with a `recipe` accepts an `seo_id` that names the site's Home page (the `seo_type` home record, whatever its id) and applies the recipe as if `seo_id` were left out. Any other page is still refused.
+
 ## [6.59.799] - 2026-12-13
 
 ### Fixed
