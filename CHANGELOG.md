@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.801] - 2026-12-19
+
+### Added
+- `listWidgets` takes `default_only=1`: BD's current default of each widget, also for widgets the site has customized (every row `is_default` true, `widget_id` null). Works with `property` filters, `include_code`, paging and sorting. Without it, `listWidgets` returns exactly what it did before.
+
 ## [6.59.800] - 2026-12-14
 
 ### Fixed

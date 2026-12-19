@@ -5608,6 +5608,19 @@
                 1
               ]
             }
+          },
+          {
+            "name": "default_only",
+            "in": "query",
+            "description": "1 = BD's current default of each widget, also for widgets this site has customized: every row `is_default` true, `widget_id` null. 0 or omitted = the site's widgets as usual.",
+            "schema": {
+              "type": "integer",
+              "default": 0,
+              "enum": [
+                0,
+                1
+              ]
+            }
           }
         ],
         "responses": {
