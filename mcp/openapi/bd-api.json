@@ -5612,7 +5612,7 @@
           {
             "name": "default_only",
             "in": "query",
-            "description": "1 = BD's current default of each widget, also for widgets this site has customized: every row `is_default` true, `widget_id` null. 0 or omitted = the site's widgets as usual.",
+            "description": "1 = only BD's default widgets, each in its current version, also where this site has its own copy; the site's own widgets are left out. Every row `is_default` true, `widget_id` null. 0 or omitted = the usual list.",
             "schema": {
               "type": "integer",
               "default": 0,
