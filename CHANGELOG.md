@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.804] - 2026-12-19
+
+### Fixed
+- `listWidgets` `default_only` description says "default widgets" like the rest of the spec, not "BD's default widgets". Wording only.
+
 ## [6.59.803] - 2026-12-19
 
 ### Fixed
