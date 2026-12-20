@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.803] - 2026-12-19
+
+### Fixed
+- `listWidgets` `default_only` description names what 0 or omitted returns: the site's own widgets plus the defaults it has not customized. Wording only.
+
 ## [6.59.802] - 2026-12-19
 
 ### Fixed
