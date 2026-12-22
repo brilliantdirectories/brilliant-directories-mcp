@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Content skill `shared/GEOCODING.md`: the `bd_geocode` paragraph names the sections it replaces or keeps by their exact headings (`Geocode ladder`, `Extraction prompt`, `Normalize the geocoder output before passing to BD`, `MANDATORY: transliterate non-Latin scripts BEFORE any geocoder query`) instead of spatial references. Wording only; flattened events/jobs and the skill zip rebuilt.
 - Content skill `shared/GEOCODING.md`: when a `bd_geocode` tool is available, the skill uses it for every post location in one message instead of the geocoder ladder (`status: unavailable` = location not verified, no fallback); without the tool the ladder is unchanged.
 
 ## [6.59.804] - 2026-12-19
