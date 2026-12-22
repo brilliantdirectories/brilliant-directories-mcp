@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Content skill recipes: every "below"/"above" in `content-types/blog.md`, `content-types/jobs.md`, `shared/ANTI-SLOP.md` and `shared/METHODOLOGY.md` now names what it refers to. In `content-types/events.md` and `content-types/jobs.md`, the per-survivor call counts and the `lat`/`lon` rows now also cover the `bd_geocode` path (one `bd_geocode` call per located survivor, no `WebFetch`; `no_match`/`unavailable` skip `lat`/`lon`). Without the tool the `Geocode ladder` and its call counts are unchanged. Flattened events/jobs/blog and the skill zip rebuilt.
 - Content skill `shared/GEOCODING.md`: the `bd_geocode` paragraph names the sections it replaces or keeps by their exact headings (`Geocode ladder`, `Extraction prompt`, `Normalize the geocoder output before passing to BD`, `MANDATORY: transliterate non-Latin scripts BEFORE any geocoder query`) instead of spatial references. Wording only; flattened events/jobs and the skill zip rebuilt.
 - Content skill `shared/GEOCODING.md`: when a `bd_geocode` tool is available, the skill uses it for every post location in one message instead of the geocoder ladder (`status: unavailable` = location not verified, no fallback); without the tool the ladder is unchanged.
 
