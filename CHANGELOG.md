@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.806] - 2026-12-22
+
+### Fixed
+- `getDesignSettings`: "Include Posts from Non-Searchable Members" in the Recent Blog Articles, Recent Blog Articles with Sidebar and Recent Member Articles with Sidebar blocks defaults to Yes (`1`), as the admin and the front end treat an unsaved value. It said No (`0`).
+- An array over 1000 entries on a filter parameter (`property`, `property_value`, `property_operator`) is refused with "Too big: expected array to have <=1000 items", like every other array parameter, instead of "Invalid input". Hosted Worker 3.14.163.
+
 ## [6.59.805] - 2026-12-22
 
 ### Security

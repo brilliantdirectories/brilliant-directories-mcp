@@ -30,7 +30,8 @@ function jsonSchemaToZodShape(z, properties, requiredSet, emptyIsOmission) {
       if (branches.some((b) => b && b.type === "number")) scalarTypes.push(z.number());
       if (branches.some((b) => b && b.type === "boolean")) scalarTypes.push(z.boolean());
       const scalar = scalarTypes.length > 1 ? z.union(scalarTypes) : scalarTypes[0];
-      zodType = z.union([scalar, z.array(scalar).max(MAX_ARRAY_ITEMS)]);
+      // A union reports only "Invalid input"; an array over the cap is named like a plain array param.
+      zodType = z.union([scalar, z.array(scalar).max(MAX_ARRAY_ITEMS)], { error: (iss) => (Array.isArray(iss.input) && iss.input.length > MAX_ARRAY_ITEMS ? `Too big: expected array to have <=${MAX_ARRAY_ITEMS} items` : undefined) });
       if (propSchema.description) zodType = zodType.describe(propSchema.description);
       if (!requiredSet.has(propName)) zodType = zodType.optional();
       shape[propName] = zodType;
