@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Content skill `shared/GEOCODING.md`: when a `bd_geocode` tool is available, the skill uses it for every post location in one message instead of the geocoder ladder (`status: unavailable` = location not verified, no fallback); without the tool the ladder is unchanged.
+
 ## [6.59.804] - 2026-12-19
 
 ### Fixed

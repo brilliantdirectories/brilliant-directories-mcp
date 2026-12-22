@@ -6,6 +6,8 @@ BD's `auto_geocode=1` requires a Google Maps server-side API key most sites lack
 
 Never name the geocoder or the geocoding step in the post.
 
+**If a tool named exactly `bd_geocode` is available, use it for every location instead of the ladder below:** one `bd_geocode` call per post location (venue, street, city, state, two-letter country), all of them in the pre-create step's one message; it returns `lat`, `lon`, `country_sn` and `state_sn` ready for BD, `status: no_match` means skip `lat`/`lon` on that post, and `status: unavailable` means the location could not be verified: skip `lat`/`lon`, say so in the report, never fall back to the ladder. The tool replaces the ladder, the `Extraction prompt` and the normalization steps: pass its codes as returned, and never `WebFetch` a geocoder. The transliteration rule still applies. Without the tool, follow the ladder below.
+
 ## MANDATORY: transliterate non-Latin scripts BEFORE any geocoder query
 
 The geocoder returns **wrong-country ghost matches** on native non-Latin scripts — confirmed live: `"Ακρόπολη, Αθήνα"` (Acropolis in Greek) returns Helsinki, Finland coords; `"台北101, 台北"` (Taipei 101) returns Iceland; `"故宫, 北京"` returns empty. The English transliteration of the same address resolves correctly every time.
