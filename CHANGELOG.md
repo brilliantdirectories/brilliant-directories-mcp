@@ -7,10 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.805] - 2026-12-22
+
+### Security
+- zod 3.25.76 -> 4.6.7 in the npm server and the hosted Worker (3.14.162), for CVE-2023-54404 / GHSA-mrhx-c7xc-m3w5 (memory exhaustion from a huge array). Every array tool parameter now takes at most 1000 entries; zod 4.6.6+ refuses a longer array before it reads the elements. A 1,000,000-entry array is refused in about 0.1 s instead of 1.2 s and about 300 MB of heap.
+- The unknown-parameter message on list/get/search tools is unchanged; tools/list from the npm server is byte-identical. Other validation errors use zod 4 wording ("Invalid input: expected number, received string at limit"), the same on npm and the Worker.
+
 ### Changed
 - Content skill recipes: every "below"/"above" in `content-types/blog.md`, `content-types/jobs.md`, `shared/ANTI-SLOP.md` and `shared/METHODOLOGY.md` now names what it refers to. In `content-types/events.md` and `content-types/jobs.md`, the per-survivor call counts and the `lat`/`lon` rows now also cover the `bd_geocode` path (one `bd_geocode` call per located survivor, no `WebFetch`; `no_match`/`unavailable` skip `lat`/`lon`). Without the tool the `Geocode ladder` and its call counts are unchanged. Flattened events/jobs/blog and the skill zip rebuilt.
 - Content skill `shared/GEOCODING.md`: the `bd_geocode` paragraph names the sections it replaces or keeps by their exact headings (`Geocode ladder`, `Extraction prompt`, `Normalize the geocoder output before passing to BD`, `MANDATORY: transliterate non-Latin scripts BEFORE any geocoder query`) instead of spatial references. Wording only; flattened events/jobs and the skill zip rebuilt.
 - Content skill `shared/GEOCODING.md`: when a `bd_geocode` tool is available, the skill uses it for every post location in one message instead of the geocoder ladder (`status: unavailable` = location not verified, no fallback); without the tool the ladder is unchanged.
+- Content skill `shared/GEOCODING.md`: `bd_geocode` takes street numbers in digits (109th, not One Hundred Ninth). Flattened events/jobs and the skill zip rebuilt.
 
 ## [6.59.804] - 2026-12-19
 

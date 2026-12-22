@@ -13,6 +13,10 @@ function coerceNumericString(v) {
   return v;
 }
 
+// An uncapped array lets one call fill the Worker's memory with per-element errors;
+// zod 4.6.6+ refuses an array over max() before it reads the elements.
+const MAX_ARRAY_ITEMS = 1000;
+
 // JSON Schema `properties` -> zod raw shape. Enums, patterns and lengths are left to
 // BD, whose own messages are clearer than zod's. EMPTY_STRING_CREATE_OMISSION (create* tools):
 // an optional null, or "" on a numeric/boolean field, is dropped before validation.
@@ -26,7 +30,7 @@ function jsonSchemaToZodShape(z, properties, requiredSet, emptyIsOmission) {
       if (branches.some((b) => b && b.type === "number")) scalarTypes.push(z.number());
       if (branches.some((b) => b && b.type === "boolean")) scalarTypes.push(z.boolean());
       const scalar = scalarTypes.length > 1 ? z.union(scalarTypes) : scalarTypes[0];
-      zodType = z.union([scalar, z.array(scalar)]);
+      zodType = z.union([scalar, z.array(scalar).max(MAX_ARRAY_ITEMS)]);
       if (propSchema.description) zodType = zodType.describe(propSchema.description);
       if (!requiredSet.has(propName)) zodType = zodType.optional();
       shape[propName] = zodType;
@@ -42,7 +46,7 @@ function jsonSchemaToZodShape(z, properties, requiredSet, emptyIsOmission) {
         zodType = z.boolean();
         break;
       case "array":
-        zodType = z.array(z.any());
+        zodType = z.array(z.any()).max(MAX_ARRAY_ITEMS);
         break;
       case "object":
         zodType = z.preprocess((v) => {
@@ -78,7 +82,9 @@ function acceptsUnknownParams(toolName, routingMode) {
 
 // A read given a key it does not define would run unfiltered and answer a question that was not asked, so it refuses.
 function strictParams(z, toolName, shape) {
-  return /^(list|get|search)[A-Z]/.test(toolName) ? z.object(shape).strict(`Unknown parameter. The parameters of ${toolName}: ${Object.keys(shape).join(", ")}; send each at the top level of the arguments.`) : null;
+  if (!/^(list|get|search)[A-Z]/.test(toolName)) return null;
+  const msg = `Unknown parameter. The parameters of ${toolName}: ${Object.keys(shape).join(", ")}; send each at the top level of the arguments.`;
+  return z.strictObject(shape, { error: (iss) => (iss.code === "unrecognized_keys" ? msg : undefined) });
 }
 
-module.exports = { coerceNumericString, jsonSchemaToZodShape, acceptsUnknownParams, strictParams };
+module.exports = { MAX_ARRAY_ITEMS, coerceNumericString, jsonSchemaToZodShape, acceptsUnknownParams, strictParams };
