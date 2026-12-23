@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.808] - 2026-12-23
+
+### Fixed
+- Docs: `profile_header`, `profile_results_layout` and `profile_footer` render the post type's tab on a member's profile page, and on Member Listings the Overview tab of every member profile. They were described as the single-record detail page (that is `search_results_layout`) and as having no effect on Member Listings. On Member Listings, `search_results_layout` and `comments_code` have no effect.
+- Docs: a post type whose `system_name` is empty or matches no default template has no default: an empty code field renders nothing.
+
 ## [6.59.807] - 2026-12-22
 
 ### Fixed

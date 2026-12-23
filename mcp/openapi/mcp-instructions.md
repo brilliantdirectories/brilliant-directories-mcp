@@ -165,7 +165,7 @@ Rate limit: 100 req/60s (raisable to 1000/min via BD support). Each call takes ~
 
 ### Rule: Member Listings post type
 
-**Member Listings post type (`data_type=10`, singleton per BD site)** - the only post type with NO profile/detail page of its own. Controls the Member Search Results page UI/UX; members render via BD's core member profile system. **`data_filename` is omitted from reads** (members live at `/<user.filename>`; the member search results page is at `/<default_search_url>`, the site's Default Member Search URL setting (default `search_results`), and `/search_results` always opens it: link `/search_results` unless the user names the site's own address; never `/listing` or `/listing/<id>`); all other fields return normally on opt-in.
+**Member Listings post type (`data_type=10`, singleton per BD site)** - the only post type with no per-record detail page of its own. Controls the Member Search Results page UI/UX. **`data_filename` is omitted from reads** (members live at `/<user.filename>`; the member search results page is at `/<default_search_url>`, the site's Default Member Search URL setting (default `search_results`), and `/search_results` always opens it: link `/search_results` unless the user names the site's own address; never `/listing` or `/listing/<id>`); all other fields return normally on opt-in.
 
 **Edit path:**
 
@@ -192,14 +192,14 @@ BD system-seeds these on post-type creation; changing any of them breaks renderi
 
 ### Rule: Post-type code fields
 
-**Post-type code fields - each field follows the default until saved.** `category_header`, `search_results_div`, `category_footer`, `profile_header`, `profile_results_layout`, `profile_footer` and `search_results_layout` each render the site's stored value when it is non-empty, otherwise the default template's value for that post type's `system_name`. `getPostType` returns that rendered value, so a field that shows default code may not be saved on the site.
+**Post-type code fields - each field follows the default until saved.** `category_header`, `search_results_div`, `category_footer`, `profile_header`, `profile_results_layout`, `profile_footer` and `search_results_layout` each render the site's stored value when it is non-empty, otherwise the default template's value for that post type's `system_name`. A post type whose `system_name` is empty or matches no default template has no default: an empty field renders nothing. `getPostType` returns that rendered value, so a field that shows default code may not be saved on the site.
 
-**WRITE:** `updatePostType` changes only the fields sent; every other field keeps its stored state, and a field still on the default keeps following it. Never resend a field you did not change: sending a default value back saves it as the site's own copy and it stops following the default. `_clear_fields` stores an empty value, which puts the field back on the default (it does not blank the page); to render nothing, send a single space. The undo returned by a `replace` on a field that was on the default writes the default code back as the site's own copy; to put that field back on the default, use `_clear_fields` instead.
+**WRITE:** `updatePostType` changes only the fields sent; every other field keeps its stored state, and a field still on the default keeps following it. Never resend a field you did not change: sending a default value back saves it as the site's own copy and it stops following the default. `_clear_fields` stores an empty value, which puts the field back on the default; to render nothing, send a single space. The undo returned by a `replace` on a field that was on the default writes the default code back as the site's own copy; to put that field back on the default, use `_clear_fields` instead.
 
 **Where each field renders:**
 
 1. **Search-results triplet** - `category_header` + `search_results_div` + `category_footer` (every post type, including Member Listings).
-2. **Profile/detail triplet** - `profile_header` + `profile_results_layout` + `profile_footer` (only post types with per-record detail pages - NOT Member Listings).
+2. **Member profile tab triplet** - `profile_header` + `profile_results_layout` + `profile_footer` render the post type's tab on a member's profile page (on Member Listings, the Overview tab).
 3. **Standalone `search_results_layout`** - misleading name; this is actually the single-record DETAIL page wrapper (BD's `single.php` analogue).
 4. **Standalone `comments_code`** - auxiliary footer code that renders directly after `search_results_layout` on the detail page; used for embed widgets, schema markup, pixels. It has no default: it renders exactly as stored.
 
