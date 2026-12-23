@@ -103,8 +103,6 @@ Only refuse if the field genuinely doesn't exist on the resource, or the user is
 
 **Updates use PATCH semantics - send ONLY the fields you want to change; omitted fields are untouched.** Never re-send a full record just to tweak one setting. Example: to flip `content_layout` to `1` on a WebPage, send just `seo_id` + `content_layout=1` - don't re-send `content`, `title`, `meta_desc`, etc.
 
-Single narrow exception: post-type code groups on `updatePostType` (search-results and profile triplets) are saved whole — see **Rule: Post-type code fields**. Everywhere else, PATCH.
-
 ### Rule: CSV no spaces
 
 **CSV fields on WRITES: ALWAYS comma-only, NO spaces.** When writing a stored CSV value (e.g. `feature_categories`, `services`, `post_category`, `data_settings`, `triggers`, comma-separated tag/user ID lists, `stock_libraries`, `users_to_match`), write `"A,B,C"` — NEVER `"A, B, C"` with spaces.
@@ -194,20 +192,18 @@ BD system-seeds these on post-type creation; changing any of them breaks renderi
 
 ### Rule: Post-type code fields
 
-**Post-type code fields - default-fallback on GET + groups saved whole.** Across all post types, up to eight HTML/PHP template fields begin backed by the default template and only persist locally in the site DB once an admin or API call saves them: `category_header`, `search_results_div`, `category_footer`, `profile_header`, `profile_results_layout`, `profile_footer`, `search_results_layout`, `comments_code`.
+**Post-type code fields - each field follows the default until saved.** `category_header`, `search_results_div`, `category_footer`, `profile_header`, `profile_results_layout`, `profile_footer` and `search_results_layout` each render the site's stored value when it is non-empty, otherwise the default template's value for that post type's `system_name`. `getPostType` returns that rendered value, so a field that shows default code may not be saved on the site.
 
-**GET behavior:** `getPostType` / `listPostTypes` return the MASTER value for any code field with no local override - agents always see the real rendered code, not an empty string.
+**WRITE:** `updatePostType` changes only the fields sent; every other field keeps its stored state, and a field still on the default keeps following it. Never resend a field you did not change: sending a default value back saves it as the site's own copy and it stops following the default. `_clear_fields` stores an empty value, which puts the field back on the default (it does not blank the page); to render nothing, send a single space. The undo returned by a `replace` on a field that was on the default writes the default code back as the site's own copy; to put that field back on the default, use `_clear_fields` instead.
 
-**WRITE behavior - groups saved whole:** BD resets the unsent fields of a touched group to the default. `updatePostType` completes a group sent in part with its other fields as stored, and refuses the call if the stored post type cannot be read.
-
-**Groups:**
+**Where each field renders:**
 
 1. **Search-results triplet** - `category_header` + `search_results_div` + `category_footer` (every post type, including Member Listings).
 2. **Profile/detail triplet** - `profile_header` + `profile_results_layout` + `profile_footer` (only post types with per-record detail pages - NOT Member Listings).
 3. **Standalone `search_results_layout`** - misleading name; this is actually the single-record DETAIL page wrapper (BD's `single.php` analogue).
-4. **Standalone `comments_code`** - auxiliary footer code that renders directly after `search_results_layout` on the detail page; used for embed widgets, schema markup, pixels.
+4. **Standalone `comments_code`** - auxiliary footer code that renders directly after `search_results_layout` on the detail page; used for embed widgets, schema markup, pixels. It has no default: it renders exactly as stored.
 
-Groups 3 and 4 save independently (no group rule). Neither applies to Member Listings.
+Neither 3 nor 4 applies to Member Listings.
 
 **Workflow for any code edit:** GET -> `updatePostType`: `replace` entries when less than half of a field changes, the whole field when half or more of it changes. (Cache flush is automatic post-write.)
 

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.807] - 2026-12-22
+
+### Fixed
+- `updatePostType` no longer freezes post-type code fields on the default template. Each code field except `comments_code` renders the site's stored value when it is non-empty, otherwise the default for the post type's `system_name`; `comments_code` has no default and renders exactly as stored. BD saves only the fields sent. The server used to fill the unsent fields of a touched search-results or profile group (`category_header` / `search_results_div` / `category_footer`, `profile_header` / `profile_results_layout` / `profile_footer`) with the values it read, which for a field still on the default is the default code: those fields were stored as the site's own copy and stopped following later default updates. Plain updates and `replace` now send only the fields named (or replaced). Proved on a test site: one field sent leaves the others stored empty and rendering the default; the same through `replace`; full-field updates and `_clear_fields` unchanged. Hosted Worker 3.14.164.
+- Docs: **Rule: Post-type code fields** (`mcp-instructions.md`), the PATCH rule and the `getPostType` / `updatePostType` / code-field descriptions (`bd-api.json`) say each field saves on its own, never to resend a field that did not change, that `_clear_fields` puts a field back on the default (a single space renders nothing), and that `comments_code` has no default. Only **Rule: Post-type code fields** in `mcp-instructions.md` adds that undoing a `replace` on a field that was on the default stores the default as the site's copy. `replace` on a post-type code field that would leave it empty now says to send the field itself as a single space (not through `replace`) to render nothing, or `_clear_fields` to put it back on the default.
+
 ## [6.59.806] - 2026-12-22
 
 ### Fixed

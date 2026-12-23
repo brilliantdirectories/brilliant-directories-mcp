@@ -3265,7 +3265,7 @@ function dsfReplacePlan(row, list, fields = DSF_REPLACE_FIELDS, sent) {
   for (const f of Object.keys(cur)) {
     const a = orig[f];
     const b = cur[f];
-    if (!b.trim()) { problems.push(`${f} would be empty: clear it with _clear_fields instead.`); continue; }
+    if (!b.trim()) { problems.push(fields === POST_TYPE_CODE_BUNDLE && f !== "comments_code" ? `${f} would be empty: send the field itself as a single space (not through replace) to render nothing; _clear_fields puts the field back on the default.` : `${f} would be empty: clear it with _clear_fields instead.`); continue; }
     const tags = (t, re) => (t.match(re) || []).length;
     if (f === "widget_data" && (tags(b, /<script\b/gi) > tags(a, /<script\b/gi) || tags(b, /<style\b/gi) > tags(a, /<style\b/gi))) problems.push("widget_data cannot gain <script> or <style>: put JS in widget_javascript and CSS in widget_style.");
     if (f === "widget_style" && tags(b, /<\/?style\b/gi) > tags(a, /<\/?style\b/gi)) problems.push("widget_style is raw CSS: no <style> tags.");
@@ -3336,9 +3336,9 @@ async function webPageReplacePrepare(config, args) {
   return { replaced: plan.replaced, undo: { seo_id: Number(id), replace: plan.undo }, fields: Object.keys(plan.fields), sent: plan.fields, orig };
 }
 
-// updatePostType `replace`: BD's read returns master code for fields the site never saved, and BD resets a group's
-// unsent fields to master, so each touched group is sent whole, its other fields as read.
-const PT_CODE_GROUPS = [["category_header", "search_results_div", "category_footer"], ["profile_header", "profile_results_layout", "profile_footer"]];
+// updatePostType `replace`: BD's read returns the default code for a field the site never saved, so the entries apply to
+// that. Only the replaced fields are sent: BD keeps every unsent field as stored, and a field left on the default
+// keeps following it.
 async function postTypeReplacePrepare(config, args) {
   const id = args.data_id;
   if (id === undefined || id === null || !/^\d+$/.test(String(id))) return { problems: ["replace needs data_id."] };
@@ -3353,27 +3353,7 @@ async function postTypeReplacePrepare(config, args) {
   Object.assign(args, plan.fields);
   const orig = {};
   for (const f of Object.keys(plan.fields)) orig[f] = String(row[f] === null || row[f] === undefined ? "" : row[f]);
-  const mates = [];
-  for (const g of PT_CODE_GROUPS) if (g.some((f) => f in plan.fields)) for (const f of g) if (!Object.prototype.hasOwnProperty.call(args, f) && typeof row[f] === "string") { args[f] = row[f]; mates.push(f); }
-  return { replaced: plan.replaced, undo: { data_id: Number(id), replace: plan.undo }, fields: Object.keys(plan.fields), drop: Object.keys(plan.fields).concat(mates), sent: plan.fields, orig };
-}
-
-// updatePostType with whole code fields: a group sent in part is completed from the stored post type, because BD resets
-// the unsent fields of a touched group to master. A field named in _clear_fields counts as sent.
-async function postTypeGroupFill(config, args) {
-  const cleared = Array.isArray(args._clear_fields) ? args._clear_fields : [];
-  const has = (f) => Object.prototype.hasOwnProperty.call(args, f) || cleared.includes(f);
-  const missing = [];
-  for (const g of PT_CODE_GROUPS) if (g.some(has)) for (const f of g) if (!has(f)) missing.push(f);
-  if (!missing.length) return null;
-  const id = args.data_id;
-  if (id === undefined || id === null || !/^\d+$/.test(String(id))) return null;
-  let r = null;
-  try { r = await makeRequest(config, "GET", `/api/v2/data_categories/get/${id}`, null, null); } catch { r = null; }
-  const row = r && r.status === 200 && r.body && r.body.status === "success" ? (Array.isArray(r.body.message) ? r.body.message[0] : r.body.message) : null;
-  if (!row || typeof row !== "object" || !row.data_id) return `Not saved: post type ${id} could not be read, and saving ${Object.keys(args).filter((k) => PT_CODE_GROUPS.some((g) => g.includes(k))).join(", ")} without ${missing.join(", ")} would reset ${missing.join(", ")} to the default code.`;
-  for (const f of missing) if (typeof row[f] === "string") args[f] = row[f];
-  return null;
+  return { replaced: plan.replaced, undo: { data_id: Number(id), replace: plan.undo }, fields: Object.keys(plan.fields), drop: Object.keys(plan.fields), sent: plan.fields, orig };
 }
 
 // createFormField on a form the site has no copy of: BD then lists and emails only the new field, while the form people
@@ -6410,9 +6390,8 @@ const CATEGORY_READ_TOOLS = new Set([
 // Post-type rows are huge - ~3.5KB minimum, 15-30KB when code fields are
 // populated (PHP/HTML template content). Most agent tasks routing through
 // post types only need structural/config fields (sidebars, ordering, etc.),
-// NOT the PHP code templates. Code templates are what updatePostType's
-// all-or-nothing-per-group rule applies to - agents editing post-type code
-// opt in via include_code=1.
+// NOT the PHP code templates. Agents editing post-type code opt in via
+// include_code=1.
 
 const POST_TYPE_LEAN_INCLUDE_FLAGS = [
   "include_code",
@@ -12414,10 +12393,6 @@ async function main() {
         const rp = await postTypeReplacePrepare(config, args);
         if (rp.problems) return { content: [{ type: "text", text: JSON.stringify({ status: "refused", problems: rp.problems }) }], isError: true };
         _widgetReplace = rp;
-      }
-      if (name === "updatePostType" && args && typeof args === "object" && args.replace === undefined) {
-        const why = await postTypeGroupFill(config, args);
-        if (why) return { content: [{ type: "text", text: JSON.stringify({ status: "refused", problems: [why] }) }], isError: true };
       }
       if (name === "createFormField" && args && typeof args === "object") {
         const why = await formFieldOnDefaultForm(config, args);
