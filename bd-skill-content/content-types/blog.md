@@ -44,7 +44,7 @@ Resolve by user intent first, then canonical markers, then semantic match.
    c. `data_type=20` + semantic match on `data_name`/`system_name` against article terms in any language (blog, news, journal, insights, resources, articulo, noticia, nachrichten, artikel, etc.)
 
 3. **EXCLUDE from any blog resolution:**
-   - `community_article` / `form_name=member_article_fields` — member-written, NOT site-owner blog
+   - `system_name=community_article` — member-written, NOT site-owner blog. Judge by `system_name`, not form: `website_blog_article` may use `member_article_fields` too
    - `coupon`, `soundcloud_post`, `discussion`, `event`, `job_listing` — different content types
 
 **`type_of_feature` is NOT a blog marker.** Reserved for events (`1`), properties (`2`), digital products (`0`). Blogs are `type_of_feature=null`.
