@@ -6002,6 +6002,7 @@ const USER_LEAN_ALWAYS_KEEP = [
   // SEO bundle (gated by include_seo_hidden)
   "seo_page_title_hidden", "seo_page_description_hidden", "seo_page_keywords_hidden",
   "seo_social_page_title_hidden", "seo_social_page_description_hidden", "search_description",
+  "seo_page_title", "seo_page_description", "seo_page_keywords", "seo_social_page_title", "seo_social_page_description",
 ];
 
 const USER_PHOTO_LEAN_KEEP = ["photo_id", "user_id", "file", "type", "date_added", "compliant"];
@@ -6014,6 +6015,11 @@ const USER_LEAN_SEO_BUNDLE = [
   "seo_social_page_title_hidden",
   "seo_social_page_description_hidden",
   "search_description",
+  "seo_page_title",
+  "seo_page_description",
+  "seo_page_keywords",
+  "seo_social_page_title",
+  "seo_social_page_description",
 ];
 
 
@@ -7062,11 +7068,13 @@ const MENU_ITEM_ALWAYS_KEEP = [
 ];
 const MENU_ITEM_READ_TOOLS = new Set(["listMenuItems", "getMenuItem"]);
 
-function applyMenuItemLean(body, includeFlags) {
+// single=true for getMenuItem: the caller named the record, so it is returned with or
+// without a link.
+function applyMenuItemLean(body, includeFlags, single) {
   if (!body || body.status !== "success") return body;
   const include = {
     extras: !!includeFlags.include_extras,
-    emptyLinks: !!includeFlags.include_empty_links,
+    emptyLinks: !!includeFlags.include_empty_links || !!single,
   };
   const allow = new Set(MENU_ITEM_ALWAYS_KEEP);
   const hasLink = (row) => {
@@ -13141,7 +13149,7 @@ async function main() {
         else if (isFormReadTool) result.body = applyFormLean(result.body, includeFlags);
         else if (isFormFieldReadTool) result.body = applyFormFieldLean(result.body, includeFlags);
         else if (isMenuReadTool) result.body = applyMenuLean(result.body, includeFlags);
-        else if (isMenuItemReadTool) result.body = applyMenuItemLean(result.body, includeFlags);
+        else if (isMenuItemReadTool) result.body = applyMenuItemLean(result.body, includeFlags, name === "getMenuItem");
         else if (isPhotoReadTool) result.body = applyPhotoLean(result.body, includeFlags);
         else if (name === "getSiteInfo") result.body = alignSiteInfoScheme(applySiteInfoNow(result.body), config.apiUrl);
         else if (WRITE_KEEP_SETS[name]) result.body = applyWriteLean(name, result.body, Object.keys(bodyParams || {}).concat(Object.keys(eavQueued || {})));

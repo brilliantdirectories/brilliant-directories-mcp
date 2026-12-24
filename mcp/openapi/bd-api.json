@@ -175,7 +175,7 @@
       "include_seo_hidden": {
         "name": "include_seo_hidden",
         "in": "query",
-        "description": "Opt in to return SEO meta fields (`seo_page_*_hidden`, `seo_social_*_hidden`, `search_description`). Default stripped.",
+        "description": "Return the member SEO fields (`seo_page_title`, `seo_page_description`, `seo_page_keywords`, `seo_social_page_title`, `seo_social_page_description`), their inert `*_hidden` template copies and `search_description`. Default stripped.",
         "schema": {
           "type": "integer",
           "default": 0,
@@ -2209,6 +2209,26 @@
                     "description": "Short description shown under the user's name on search result pages. **170-char limit.**",
                     "maxLength": 170
                   },
+                  "seo_page_title": {
+                    "type": "string",
+                    "description": "`<title>` of this member's profile page. Final text; empty uses the Member Profile template. See **Rule: Member profile SEO**."
+                  },
+                  "seo_page_description": {
+                    "type": "string",
+                    "description": "Meta description of this member's profile page. Keep `\"` out. Final text; empty uses the Member Profile template. See **Rule: Member profile SEO**."
+                  },
+                  "seo_page_keywords": {
+                    "type": "string",
+                    "description": "Meta keywords of this member's profile page, comma-separated. Keep `\"` out. Final text; empty uses the Member Profile template. See **Rule: Member profile SEO**."
+                  },
+                  "seo_social_page_title": {
+                    "type": "string",
+                    "description": "`og:title` of this member's profile page. Final text; empty uses the Member Profile template. See **Rule: Member profile SEO**."
+                  },
+                  "seo_social_page_description": {
+                    "type": "string",
+                    "description": "`og:description` of this member's profile page. Final text; empty uses the Member Profile template. See **Rule: Member profile SEO**."
+                  },
                   "about_me": {
                     "type": "string",
                     "description": "Long description of the member/user. Renders on their public profile. Froala body field — use `<p>`/`<h2>`/`<h3>`/`<ul>`/`<ol>` structure; skip images unless user asks. HTML allowed (per universal safe-HTML rule)."
@@ -2523,7 +2543,7 @@
                   },
                   "include_seo_hidden": {
                     "type": "integer",
-                    "description": "Opt in to return SEO-hidden meta fields.",
+                    "description": "Return the member SEO fields (`seo_page_title`, `seo_page_description`, `seo_page_keywords`, `seo_social_page_title`, `seo_social_page_description`), their inert `*_hidden` template copies and `search_description`.",
                     "enum": [
                       0,
                       1
@@ -7781,6 +7801,10 @@
                   "menu_class": {
                     "type": "string"
                   },
+                  "menu_title": {
+                    "type": "string",
+                    "description": "Hover text: the link's `title` attribute. Read with `include_extras=1`."
+                  },
                   "menu_icon": {
                     "type": "string"
                   }
@@ -7851,6 +7875,10 @@
                   },
                   "menu_class": {
                     "type": "string"
+                  },
+                  "menu_title": {
+                    "type": "string",
+                    "description": "Hover text: the link's `title` attribute. Read with `include_extras=1`."
                   },
                   "menu_icon": {
                     "type": "string"

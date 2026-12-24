@@ -582,7 +582,7 @@ Flag this as a BD platform gap when reporting the 403 to the site admin.
 - `include_profession=1` - category metadata (`profession_id` always kept)
 - `include_tags=1` - member tags array
 - `include_services=1` - sub-categories array (BD's `list_services` = sub-categories)
-- `include_seo_hidden=1` - SEO meta bundle
+- `include_seo_hidden=1` - member SEO fields, `*_hidden` template copies, `search_description`
 - `include_about=1` - `about_me` HTML bio
 
 **Posts** (`listSingleImagePosts` / `getSingleImagePost` / `listMultiImagePosts` / `getMultiImagePost`): core columns + `total_clicks` (only when > 0; absence means zero) + (Multi only) `cover_photo_url` / `cover_thumbnail_url` / `total_photos`. Post rows always include `data_id`, `data_type`, `system_name`, `data_name`, `data_filename`, `form_name` for post-type routing. Author detail omitted by default — call `getUser(user_id)` when needed. Full post-type config (sidebars, code fields, search modules, h1/h2, timestamps) is NOT returned on post reads - call `getPostType` with `data_id` if you need it. Flags:
@@ -629,9 +629,9 @@ Flag this as a BD platform gap when reporting the 403 to the site admin.
 
 **Menus** (`listMenus` / `getMenu`): 4 essential fields always returned (`menu_id`, `menu_name`, `menu_title`, `revision_timestamp`). Styling / target / rel / json_meta fields stripped — restore via `include_extras=1` when editing menu appearance.
 
-**Menu Items** (`listMenuItems` / `getMenuItem`): 9 essential fields always returned (`menu_item_id`, `menu_name`, `menu_link`, `menu_order`, `menu_id`, `master_id`, `menu_title`, `menu_display`, `revision_timestamp`). Styling / target / rel / json_meta fields stripped. Flags:
+**Menu Items** (`listMenuItems` / `getMenuItem`): 6 essential fields always returned (`menu_item_id`, `menu_name`, `menu_link`, `menu_order`, `menu_id`, `master_id`). `menu_title` (hover text), styling, target, rel and json_meta fields stripped. Flags:
 
-- `include_extras=1` - restores styling/target/rel/json_meta fields.
+- `include_extras=1` - restores `menu_title` and the styling/target/rel/json_meta fields.
 - `include_empty_links=1` - includes rows where `menu_link` is empty/null (infrastructure nodes — section headers, placeholders). Default excludes them since they can't be link targets. Single-record `getMenuItem` calls don't apply this filter (caller asked for this specific ID).
 
 ### Rule: users_meta writes
@@ -835,7 +835,10 @@ Apply the SEO-intent -> WebPage routing rule across `createTopCategory` / `updat
 
 ### Rule: Member profile SEO
 
-**Member profile SEO is site-wide, not per-member.** `updateUser` has NO SEO meta fields (no `meta_title`, `meta_desc`, `meta_keywords`). Per-member SEO tags render from the site-wide Member Profile template, which is a WebPage with `seo_type=profile`. Do NOT stuff SEO prose into `about_me` or `search_description` expecting it to become `<title>` or `<meta>` - `about_me` is profile body HTML, `search_description` is the snippet shown on member-search result cards. If a user asks for "SEO for my members" or "better meta tags on member profiles," the answer is: edit the single site-wide `seo_type=profile` WebPage (template with merge tokens like `%%%full_name%%%`) - not each member's record.
+1. **Member fields** (`updateUser`): `seo_page_title` → `<title>`, `seo_page_description` → meta description, `seo_page_keywords` → meta keywords, `seo_social_page_title` → `og:title`, `seo_social_page_description` → `og:description`. Final text, that member only; keep `"` out of the two meta fields. `_clear_fields` empties one.
+2. **Empty field → Member Profile template** (admin SEO Templates): `title`, `meta_desc`, `meta_keywords`, `facebook_title`, `facebook_desc`.
+3. **Variables (template only):** `%%%field%%%` prints any member field or site setting as stored: `%%%full_name%%%`, `%%%city%%%`, `%%%profession_name%%%`.
+4. One member: `updateUser`. All members: the owner edits the template. `getUser` + `include_seo_hidden=1` reads the fields; `*_hidden` are inert template copies.
 
 ### Rule: Profile-photo detection
 

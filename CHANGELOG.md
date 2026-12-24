@@ -5,7 +5,17 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [6.59.809] - 2026-12-24
+
+### Added
+- `createMenuItem` and `updateMenuItem` take `menu_title`, the hover text of the link (its `title` attribute). `_clear_fields` empties it; read it with `include_extras=1`.
+- `getUser` / `listUsers` / `searchUsers`: `include_seo_hidden=1` also returns the five member SEO fields (`seo_page_title`, `seo_page_description`, `seo_page_keywords`, `seo_social_page_title`, `seo_social_page_description`), which no longer come with `include_extras=1` alone.
+
+### Fixed
+- Docs: **Rule: Member profile SEO** (`mcp-instructions.md`) maps each member SEO field to its tag. A member field wins for that member; an empty one falls back to the Member Profile template.
+- Hero background video kit: a YouTube video that is already playing when its player loads is now revealed. Hosted Worker 3.14.165.
+- Docs: `listMenuItems` / `getMenuItem` list the six fields a menu item read returns.
+- `getMenuItem` returns a menu item that has no link (a section header or a span item). The empty-link filter meant for `listMenuItems` also ran on the single-record read, so asking for such an item by id returned an empty list, against the documented contract that single-record reads skip that filter. `listMenuItems` is unchanged.
 
 ## [6.59.808] - 2026-12-23
 
