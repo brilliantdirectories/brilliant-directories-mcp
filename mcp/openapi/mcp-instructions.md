@@ -207,7 +207,7 @@ Neither 3 nor 4 applies to Member Listings.
 
 **Workflow for any code edit:** GET -> `updatePostType`: `replace` entries when less than half of a field changes, the whole field when half or more of it changes. (Cache flush is automatic post-write.)
 
-**Code-field trust level:** widget-equivalent - arbitrary HTML, CSS, JS, iframes, and PHP are all accepted and evaluated server-side at render. BD text-label tokens (`%%%text_label%%%`) and PHP variables (`<?php echo $user_data['full_name']; ?>`) work in templates. Input sanitization rules (XSS/SQLi patterns) do NOT apply to these fields - anyone with API permission to edit post-type code already has full site code control.
+**Code-field trust level:** widget-equivalent - arbitrary HTML, CSS, JS, iframes, and PHP are all accepted and evaluated server-side at render. BD text-label tokens (`%%%label_name%%%`) and PHP variables (`<?php echo $user_data['full_name']; ?>`) work in templates. Input sanitization rules (XSS/SQLi patterns) do NOT apply to these fields - anyone with API permission to edit post-type code already has full site code control.
 
 ### Rule: Post-type custom fields
 
@@ -351,7 +351,7 @@ User-ask → flag: "hide from email" → `field_email_view=0`; "hide from confir
 
 **`field_placeholder` / `field_ldesc` / `default_value`** (optional): placeholder inside input / instructions under input / prefilled value. `default_value` accepts a static value OR PHP (e.g. `<?php echo date('Y-m-d'); ?>`) — BD evaluates at render time on any field_type.
 
-**Options encoding** for `field_type` ∈ {`Radio`, `Checkbox`, `Select`}: `field_options` = `system_name=>label,system_name=>label,...`. LHS = stored value, RHS = displayed text. Comma and `=>` are reserved separators. Translation tokens (`%%%token%%%`) supported in either slot.
+**Options encoding** for `field_type` ∈ {`Radio`, `Checkbox`, `Select`}: `field_options` = `system_name=>label,system_name=>label,...`. LHS = stored value, RHS = displayed text. Comma and `=>` are reserved separators. Translation tokens (`%%%label_name%%%`) supported in either slot.
 
 **`json_meta`** (longtext column on the `form_fields` row) — holds per-field UI rendering metadata + validator config as a serialized JSON blob. Agents pass a JSON-stringified value; canonical full skeleton:
 
@@ -404,7 +404,7 @@ Step-wizard layouts use `Custom` field_types to open and close `<div>` wrappers.
 
 - **No-change request** → recommend shortcode `[form=bootstrap_get_match]` on the target page; no new form created.
 - **Any structural change** (add/remove fields, rename `field_name`, change `field_options`, anything beyond label/placeholder tweaks on the canonical) → clone `bootstrap_get_match` (form record + all fields), edit only the clone.
-- **Never mutate `form_table` to convert** a Standard public form ↔ Lead-saving. The 9-field form-level signature, runtime widget shortcodes, and `%%%token%%%` translations cannot be backfilled by changing one column. If asked, refuse and offer: "Clone `bootstrap_get_match` and migrate the customer-relevant fields onto the clone, or keep the existing form and route leads separately."
+- **Never mutate `form_table` to convert** a Standard public form ↔ Lead-saving. The 9-field form-level signature, runtime widget shortcodes, and `%%%label_name%%%` translations cannot be backfilled by changing one column. If asked, refuse and offer: "Clone `bootstrap_get_match` and migrate the customer-relevant fields onto the clone, or keep the existing form and route leads separately."
 
 **Form-level signature** (9 fields together trigger lead-match auto-routing on submit):
 
@@ -424,7 +424,7 @@ Step-wizard layouts use `Custom` field_types to open and close `<div>` wrappers.
 
 - Any `Custom` field_type whose `field_text` contains a `[widget=...]` shortcode — the lead-system reads these at runtime. Identify them by inspecting `field_text` for `[widget=` (not by counting). Includes the consent widget (which on lead forms uses `[widget=Bootstrap Theme - Form - Lead Consent Checkboxes]` — NOT the contact-form GDPR widget).
 - The category-cascade `input_div_id` chain on `top_id` → `sub_id` → `sub_sub_id` (`sid` → `tid` → `ttid`). Renaming breaks the cascade.
-- `%%%token%%%` translations in `field_text` / `field_placeholder` / `field_options`. Lost on rebuild.
+- `%%%label_name%%%` translations in `field_text` / `field_placeholder` / `field_options`. Lost on rebuild.
 - `lead_email` is the conventional `field_required=1`.
 
 **Lead Previews convention** (`field_search_view`): contact info (`lead_email`, `lead_phone`) = `0`; descriptive context (`lead_message`, `lead_location`, categories) = `1`.
@@ -589,7 +589,7 @@ Flag this as a BD platform gap when reporting the 403 to the site admin.
 
 - `include_content=1` - HTML body (`post_content` on Single, `group_desc` on Multi)
 - `include_post_seo=1` - `post_meta_title` / `post_meta_description` / `post_meta_keywords` (Single only)
-- `include_author_full=1` - restores full `user` nested object (password, token, all fields)
+- `include_author_full=1` - returns the `user` nested object with the author's full detail
 - `include_clicks=1` - click history array
 - `include_photos=1` - full `users_portfolio` photo array (Multi only; Single has single `post_image` field always kept)
 
@@ -837,7 +837,7 @@ Apply the SEO-intent -> WebPage routing rule across `createTopCategory` / `updat
 
 1. **Member fields** (`updateUser`): `seo_page_title` → `<title>`, `seo_page_description` → meta description, `seo_page_keywords` → meta keywords, `seo_social_page_title` → `og:title`, `seo_social_page_description` → `og:description`. Final text, that member only; keep `"` out of the two meta fields. `_clear_fields` empties one.
 2. **Empty field → Member Profile template** (admin SEO Templates): `title`, `meta_desc`, `meta_keywords`, `facebook_title`, `facebook_desc`.
-3. **Variables (template only):** `%%%field%%%` prints any member field or site setting as stored: `%%%full_name%%%`, `%%%city%%%`, `%%%profession_name%%%`.
+3. **Variables (template only):** use these: `%%%full_name%%%`, `%%%first_name%%%`, `%%%last_name%%%`, `%%%company%%%`, `%%%city%%%`, `%%%state_code%%%`, `%%%country_name%%%`, `%%%zip_code%%%`, `%%%profession_name%%%`, `%%%website_name%%%`.
 4. One member: `updateUser`. All members: the owner edits the template. `getUser` + `include_seo_hidden=1` reads the fields; `*_hidden` are inert template copies.
 
 ### Rule: Profile-photo detection

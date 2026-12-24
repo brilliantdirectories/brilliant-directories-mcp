@@ -3743,15 +3743,90 @@ async function wdgVideoWhich(config, tool, args, orig) {
     + `If the user said the hero, the top of the page or the background video, change widget ${id}. If they did not say which, ask them. To change this widget's video anyway, send the same call with own_video: true.`;
 }
 // The hero video kit shares its widget's fields with other hero design. A save that takes the kit's markup out
-// takes its CSS rules and script out with it, and nothing else: a cleared field holding other content keeps it.
+// takes its CSS selectors and script out with it, and nothing else: a cleared field holding other content keeps it.
 function wdgKitCut(f, t) {
   if (f === "widget_data") return t.replace(/<div\b[^>]*\bhero-bg-video\b[^>]*>[\s\S]*?<\/div>/gi, "");
   if (f === "widget_javascript") return t.replace(/<script\b[^>]*>(?:(?!<\/script>)[\s\S])*?hero-bg-video[\s\S]*?<\/script>/gi, "");
   const sc = pcssScan(t);
   if (sc.error) return null;
   let out = t;
-  for (const r of sc.rules.slice().reverse()) if (/hero-bg-video/.test(r.sel)) out = out.slice(0, r.selStart) + out.slice(r.end);
+  for (const r of sc.rules.slice().reverse()) {
+    if (!/hero-bg-video/.test(r.sel)) continue;
+    const keep = wdgKitSel(out.slice(r.selStart, r.bodyStart - 1));
+    if (keep !== null) out = out.slice(0, r.selStart) + keep + out.slice(keep ? r.bodyStart - 1 : r.end);
+  }
   return out.replace(/@media[^{}]*\{\s*\}/g, "");
+}
+// A selector list without the kit's selectors: "" when none is left, null when it cannot be read for certain (the rule
+// then stays as it is). A selector is the kit's when .hero-bg-video, or a class attribute holding it, sits outside :not():
+// :not() is kept as written; :is(), :where(), :matches() and :has() keep their other arguments; any other function
+// naming the kit, or an unclosed string, comment, bracket or paren, leaves the list unread.
+function wdgKitSel(sel) {
+  const CLS = /\.((?:[\w-]|[^\x00-\x7f]|\\[\s\S])+)/y, FN = /(::?[\w-]+)?\(/y;
+  // CSS whitespace only, and never the space an escape covers ("\ ").
+  const trim = (s) => {
+    s = s.replace(/^[ \t\r\n\f]+/, "");
+    let e = s.length, b = 0;
+    while (e && " \t\r\n\f".includes(s[e - 1])) e--;
+    while (b < e && s[e - 1 - b] === "\\") b++;
+    return s.slice(0, b % 2 && e < s.length ? e + 1 : e);
+  };
+  let i = 0;
+  const list = (inner) => {
+    const args = [];
+    let raw = "", out = "", kit = false;
+    const push = () => { args.push({ raw, out, kit }); raw = out = ""; kit = false; };
+    while (i < sel.length) {
+      const c = sel[i];
+      if (c === ")") { if (!inner) return null; i++; push(); return args; }
+      if (c === ",") { i++; push(); continue; }
+      if (c === "]") return null;
+      FN.lastIndex = i;
+      const fn = (c === "(" || c === ":") && FN.exec(sel);
+      if (fn) {
+        i += fn[0].length;
+        const sub = list(true);
+        if (!sub) return null;
+        const name = (fn[1] || "").toLowerCase(), body = sub.map((a) => a.raw).join(",");
+        raw += fn[0] + body + ")";
+        if (name === ":not") { out += fn[0] + body + ")"; continue; }
+        if (!sub.some((a) => a.kit)) { out += fn[0] + sub.map((a) => a.out).join(",") + ")"; continue; }
+        if (!/^:(?:is|where|matches|-webkit-any|-moz-any|has)$/.test(name)) return null;
+        const keep = sub.filter((a) => !a.kit);
+        if (keep.length) out += fn[0] + keep.map((a) => trim(a.out)).join(", ") + ")";
+        else kit = true;
+        continue;
+      }
+      let e = i + 1;
+      if (c === "/" && sel[i + 1] === "*") { e = sel.indexOf("*/", i + 2) + 2; if (e < 2) return null; }
+      else if (c === '"' || c === "'") { while (e < sel.length && sel[e] !== c) e += sel[e] === "\\" ? 2 : 1; if (e++ >= sel.length) return null; }
+      else if (c === "\\") e = i + 2;
+      else if (c === "[") {
+        while (e < sel.length && sel[e] !== "]") {
+          const q = sel[e];
+          if (q === '"' || q === "'") { e++; while (e < sel.length && sel[e] !== q) e += sel[e] === "\\" ? 2 : 1; }
+          else if (q === "\\") e++;
+          e++;
+        }
+        if (e++ >= sel.length) return null;
+        if (/^\[\s*class\s*[~|^$*]?=\s*["']?(?:[^"'\]]*\s)?hero-bg-video(?=["'\s\]])/i.test(sel.slice(i, e))) kit = true;
+      } else if (c === ".") {
+        CLS.lastIndex = i;
+        const m = CLS.exec(sel);
+        if (m) { e = i + m[0].length; if (m[1] === "hero-bg-video") kit = true; }
+      }
+      raw += sel.slice(i, e); out += sel.slice(i, e); i = e;
+    }
+    if (inner) return null;
+    push();
+    return args;
+  };
+  let args;
+  try { args = list(false); } catch { return null; }
+  if (!args) return null;
+  if (args.some((a) => !trim(a.raw.replace(/\/\*[\s\S]*?\*\//g, "")))) return null;
+  if (args.every((a) => !a.kit && a.out === a.raw)) return sel;
+  return args.filter((a) => !a.kit).map((a) => a.out).join(",").replace(/^[ \t\r\n\f]+/, "");
 }
 async function wdgClearKeeps(config, tool, args, cl, orig) {
   const gone = cl.indexOf("widget_data") >= 0 || (typeof args.widget_data === "string" && !/hero-bg-video/.test(args.widget_data));
@@ -3770,7 +3845,7 @@ async function wdgClearKeeps(config, tool, args, cl, orig) {
     if (!/hero-bg-video/.test(t)) continue;
     const rest = wdgKitCut(f, t);
     if (rest === null) continue;
-    if (!rest.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|#first_container\s*\{\s*position\s*:\s*relative\s*;?\s*\}/g, "").trim()) {
+    if (!rest.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|#first_container\s*\{\s*position\s*:\s*relative\s*;?\s*\}|#first_container\s*>\s*\.container\s*\{\s*position\s*:\s*relative\s*;\s*z-index\s*:\s*1\s*;?\s*\}/g, "").trim()) {
       if (!inCl) { delete args[f]; cl.push(f); }
       continue;
     }

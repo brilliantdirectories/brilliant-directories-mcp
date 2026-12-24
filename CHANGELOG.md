@@ -5,6 +5,15 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [6.59.810] - 2026-12-24
+
+### Fixed
+- `updateWidget`: taking the hero video kit out of a widget removes only the kit's selectors. An owner selector that shares a rule with the kit stays, and so does one that names the kit only inside `:not()`. `:is()`, `:where()`, `:matches()` and `:has()` keep their other arguments. A rule whose selectors cannot be read for certain stays as written. A sheet holding only the kit is cleared.
+- Docs: **Rule: Member profile SEO** (`mcp-instructions.md`) point 3 lists the template variables to use.
+- Docs: label examples use `%%%label_name%%%`; `include_author_full` description shortened.
+
 ## [6.59.809] - 2026-12-24
 
 ### Added
