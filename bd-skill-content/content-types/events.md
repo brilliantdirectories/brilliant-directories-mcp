@@ -79,7 +79,7 @@ Per METHODOLOGY `Stage 2: Duplicate detection`, retrieval fires TWO separate cal
 `listSingleImagePosts property=["post_start_date","data_id"] property_operator=["contains","eq"] property_value=["20260717","8"] limit=50 fields_only="post_id,post_title,post_status,post_filename,post_start_date,post_venue,post_location"` (July 17 candidate → the probe carries 20260717; substitute the site's event data_id). The title compound carries the same `fields_only`. Its verdict line cites the day: `no match (title + 20260717) - survives`. Rows include `post_venue` and `post_location`. The date probe needs no title match — a retitled dupe surfaces by date. The title compound's score: how many variants ride element 1 — 3 × N is full marks; a trimmed variant saves a token and ships a dupe.
 
 A returned row is a dupe when EITHER:
-- Title: semantic match; or
+- Title: semantic match AND `post_start_date` within ±24 hours, or either row has no start date (a recurring event on a new date is new); or
 - Date + place: `post_start_date` within ±24 hours AND same `post_venue`; when either row lacks a venue, same city — whatever either post is titled. Sponsor renames, abbreviations, and year suffixes never make it new.
 
 ---

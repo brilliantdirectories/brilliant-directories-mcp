@@ -9207,6 +9207,18 @@ function _nameScore(user, rec) {
   return Math.round((0.8 * sum / user.length + 0.2 * used.size / rec.length) * 100) / 100;
 }
 
+// A name as the owner reads it: no markup (a header item's icon) or entities (NAME_ENTITIES and numeric, as Butler's
+// aicNameText reads them), any case, spaces collapsed. loose also reads
+// curly quotes and dashes as plain ones and sets emoji aside, for a name typed without them.
+const NAME_ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", lsquo: "\u2018", rsquo: "\u2019", ldquo: "\u201C", rdquo: "\u201D", ndash: "\u2013", mdash: "\u2014", hellip: "\u2026" };
+function _nameKey(v, loose) {
+  let s = String(v ?? "").replace(/<\/?[a-z][^<>]*>/gi, "")
+    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => { if (e[0] !== "#") return NAME_ENTITIES[e.toLowerCase()] ?? m; const n = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return n > 0 && n <= 0x10ffff && (n < 0xd800 || n > 0xdfff) ? String.fromCodePoint(n) : m; });
+  if (loose) s = s.replace(/[\u2018\u2019\u201A\u201B\u2032\u00B4`]/g, "'").replace(/[\u201C-\u201F\u2033]/g, '"').replace(/[\u2010-\u2015\u2212]/g, "-")
+    .replace(/[\p{So}\p{Cs}\uFE0E\uFE0F\u200D\u20E3\u{1F3FB}-\u{1F3FF}\u{E0020}-\u{E007F}]+/gu, " ");
+  return s.replace(/[\s\u00A0]+/g, " ").trim().toLowerCase();
+}
+
 // One lookup of a name the user wrote across the kinds above. like (merged default models) and contains
 // match case-insensitively on site rows and defaults alike; eq and in do not, so exact matching is done here.
 async function searchByName(config, args) {
@@ -9218,7 +9230,7 @@ async function searchByName(config, args) {
   if (named === undefined) return { status: "error", message: `kind is one of: ${NAME_LOOKUP_KINDS.map((k) => k.kind).join(", ")}, post.` };
   const kindWords = [named].concat(forms.map((f) => f.kind)).filter(Boolean);
   const words = forms.flatMap((f) => (f.base === f.full ? [f.full] : [f.full, f.base]));
-  const norm = (v) => String(v ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+  const norm = (v) => _nameKey(v);
   const wanted = new Set(words.map(norm));
   const hit = (v) => v != null && (wanted.has(norm(v)) || wanted.has(norm(String(v).replace(KIND_WORD_RE, ""))));
   const ofKind = (m) => !kindWords.length || kindWords.some((k) => m.kind === k || m.kind.endsWith(" " + k));
@@ -9279,6 +9291,27 @@ async function searchByName(config, args) {
     // A site copy also answers to its default's title, which users keep calling it after the copy is renamed.
     const aka = new Map();
     for (const o of others.values()) if (o.id === null && owned.has(o.kind + ":" + norm(o.name))) aka.set(o.kind + ":" + norm(o.name), [o.title, o.nickname]);
+    // A record the probe found that has the name as written; else one that has it with quotes, dashes and emoji set aside,
+    // marked loose: the one such record is the one named, and several are asked about, never acted on.
+    const looseWanted = new Set(words.map((w) => _nameKey(w, true)).filter(Boolean));
+    const looseHit = (v) => v != null && (looseWanted.has(_nameKey(v, true)) || looseWanted.has(_nameKey(String(v).replace(KIND_WORD_RE, ""), true)));
+    const namedBy = (h) => [...others.values()].filter((o) => ofKind(o) && !(o.id === null && owned.has(o.kind + ":" + norm(o.name))) && [o.name, o.title, o.nickname].some(h));
+    const exact = namedBy(hit);
+    const loose = exact.length ? [] : namedBy(looseHit);
+    if (exact.length) {
+      out.matches = exact;
+      const also = [...new Set(exact.map((m) => m.kind))];
+      if (also.length > 1) out.message = `"${raw}" names a ${also.join(" and a ")}: ask the user which one.`;
+      if (Object.keys(errors).length) out.not_checked = errors;
+      return out;
+    }
+    if (loose.length) {
+      out.matches = loose;
+      out.loose = true;
+      if (loose.length > 1) out.message = `"${raw}" names ${loose.length} records once quotes, dashes and emoji are set aside: ask the user which one.`;
+      if (Object.keys(errors).length) out.not_checked = errors;
+      return out;
+    }
     const scored = [...others.values()].filter((o) => ofKind(o) && !(o.id === null && owned.has(o.kind + ":" + norm(o.name)))).map((o) => Object.assign(o, { score: Math.max(...users.map((u) => Math.max(...[o.name, o.title, o.nickname].concat(o.id === null ? [] : aka.get(o.kind + ":" + norm(o.name)) || []).map((v) => _nameScore(u, _nameTokens(v)))))) }));
     const near = scored.filter((o) => o.score >= 0.5 && ofWritten(o)).sort((a, b) => b.score - a.score);
     if (near.length && near[0].score >= 0.8 && (near.length === 1 || near[1].score <= near[0].score - 0.15)) out.closest = near[0];

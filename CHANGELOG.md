@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.811] - 2026-12-24
+
+### Fixed
+- `searchByName` finds a name typed without its emoji, or with curly instead of straight quotes or another dash. When no record has the exact name, those are set aside: the one record that then matches is the one named, and several are asked about; such a result carries `loose: true`. Markup and HTML entities in a stored name no longer stop an exact match. Same in the hosted Worker.
+- Content skill, events: a recurring event on a new date is a new event; the same title counts as a duplicate only within 24 hours, or when a date is missing.
+
 ## [6.59.810] - 2026-12-24
 
 ### Fixed
