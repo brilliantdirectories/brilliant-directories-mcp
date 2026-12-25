@@ -118,4 +118,36 @@ function emptyPageError(numbered, body) {
   return !none ? null : `No rows on page ${numbered}: the list has fewer pages, or nothing matches. This does not mean the list is empty. Call again without page for the first rows and the total, then send each response's next_page unchanged.`;
 }
 
-module.exports = { MAX_ARRAY_ITEMS, coerceNumericString, jsonSchemaToZodShape, acceptsUnknownParams, strictParams, resolveListPage, emptyPageError };
+// listPostTypes hides rows after the API has cut its pages, so its pages are cut here: wholeList turns the call into a
+// read of every row and returns the page asked for (a cursor's own limit wins, as in the API), restOfList adds what is
+// past the API's 100 rows, and cutPage keeps that page of the rows left and sets the totals and cursors to match.
+function wholeList(tool, args) {
+  if (tool !== "listPostTypes" || !args) return null;
+  const [page, size] = args.page ? atob(String(args.page).trim()).split("*_*").map(Number) : [1, Number(args.limit)];
+  args.limit = 100;
+  delete args.page;
+  return { page: Math.max(page, 1), limit: Number.isInteger(size) && size > 0 ? Math.min(size, 100) : 25 };
+}
+// `first` and what `read(cursor)` gives are { body }. Returns `first` with every row, or the first answer that is not a list.
+async function restOfList(first, read) {
+  const isList = (r) => !!r.body && r.body.status === "success" && Array.isArray(r.body.message);
+  let last = first;
+  for (let n = 1; n < 20 && isList(last) && last.body.next_page; n++) {
+    last = await read(last.body.next_page);
+    if (isList(last)) for (const row of last.body.message) first.body.message.push(row);
+  }
+  return isList(last) ? first : last;
+}
+function cutPage(body, { page, limit }) {
+  if (!body || body.status !== "success" || !Array.isArray(body.message)) return;
+  const total = body.message.length;
+  const pages = Math.ceil(total / limit);
+  body.message = body.message.slice((page - 1) * limit, page * limit);
+  delete body.next_page;
+  delete body.prev_page;
+  Object.assign(body, { total: String(total), current_page: page, total_pages: pages });
+  if (page < pages) body.next_page = btoa(`${page + 1}*_*${limit}`);
+  if (page > 1) body.prev_page = btoa(`${page - 1}*_*${limit}`);
+}
+
+module.exports = { MAX_ARRAY_ITEMS, coerceNumericString, jsonSchemaToZodShape, acceptsUnknownParams, strictParams, resolveListPage, emptyPageError, wholeList, restOfList, cutPage };

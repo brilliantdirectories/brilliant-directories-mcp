@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.817] - 2026-12-25
+
+### Fixed
+
+- `listPostTypes`: every page holds the number of rows asked for, and `total`, `total_pages` and `next_page` are the same count on every page. A small `limit` could return 0 rows with status success, as if the site had no post types.
+- `getDesignSettings` with `find`, and the design tools that read the site's widgets: they find the site's own widgets also where the API pages its lists by cursor. There they found none, without an error.
+
 ## [6.59.816] - 2026-12-25
 
 ### Fixed

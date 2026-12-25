@@ -114,7 +114,7 @@ const {
 } = require("@modelcontextprotocol/sdk/types.js");
 const { getParseErrorMessage } = require("@modelcontextprotocol/sdk/server/zod-compat.js");
 const { z } = require("zod");
-const { jsonSchemaToZodShape, acceptsUnknownParams, strictParams, resolveListPage, emptyPageError } = require("./input-validation.js");
+const { jsonSchemaToZodShape, acceptsUnknownParams, strictParams, resolveListPage, emptyPageError, wholeList, restOfList, cutPage } = require("./input-validation.js");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -2438,15 +2438,17 @@ async function dsfSiteWidgets(key, get) {
   if (hit && Date.now() - hit.at < DS_TTL_MS) return hit.p;
   const p = (async () => {
     const ok = (r) => r && r.status === 200 && r.body && typeof r.body === "object" && (r.body.status === "success" || / not found$/.test(String(r.body.message)));
+    // next_page is a number where pages are numbers, else a cursor; a plain number sent to a cursor list reads as no rows.
     const list = async (q, done) => {
-      const first = await get("/api/v2/data_widgets/get", Object.assign({ page: 1 }, q));
+      const first = await get("/api/v2/data_widgets/get", q);
       if (!ok(first)) return null;
       const rows = Array.isArray(first.body.message) ? first.body.message.slice() : [];
       const total = Number(first.body.total_pages) || 1;
       const pages = done && done(rows) ? 1 : Math.min(total, DSF_MAX_PAGES);
       let failed = false;
       if (pages > 1) {
-        const more = await Promise.all(Array.from({ length: pages - 1 }, (x, i) => get("/api/v2/data_widgets/get", Object.assign({ page: i + 2 }, q))));
+        const page = (n) => (/^\d+$/.test(String(first.body.next_page)) ? n : btoa(`${n}*_*${q.limit}`));
+        const more = await Promise.all(Array.from({ length: pages - 1 }, (x, i) => get("/api/v2/data_widgets/get", Object.assign({ page: page(i + 2) }, q))));
         for (const r of more) if (ok(r) && Array.isArray(r.body.message)) rows.push(...r.body.message); else failed = true;
       }
       return { rows, requests: pages, partial: failed || (pages > 1 && total > DSF_MAX_PAGES), failed };
@@ -6704,7 +6706,6 @@ function applyReservedDataTypeFilter(body, args, toolName) {
   if (!POST_TYPE_READ_TOOLS.has(toolName)) return body;
   if (!body || body.status !== "success" || !Array.isArray(body.message)) return body;
   const reservedAllowed = extractReservedOptIn(args);
-  const before = body.message.length;
   const hidden = body.message.map((row) => Number(row && row.data_type)).filter((dt) => RESERVED_DATA_TYPE_IDS.has(dt) && !reservedAllowed.has(dt));
   body.message = body.message.filter((row) => {
     const dt = Number(row && row.data_type);
@@ -6717,11 +6718,6 @@ function applyReservedDataTypeFilter(body, args, toolName) {
     if (Number(row && row.data_type) === 10 && row && "data_filename" in row) {
       row.data_filename = null;
     }
-  }
-  const removed = before - body.message.length;
-  if (removed > 0 && body.total != null) {
-    const t = Number(body.total);
-    if (Number.isFinite(t)) body.total = String(Math.max(0, t - removed));
   }
   if (toolName === "getPostType" && !body.message.length && [10, 13, 21].includes(hidden[0])) body.note = `Post type ${args && args.data_id} has data_type ${hidden[0]}, which getPostType does not return. Read it with listPostTypes property=data_type property_value=${hidden[0]}, adding include_code=1 for its code.`;
   return body;
@@ -12197,6 +12193,7 @@ async function main() {
         if (resolved.page === undefined) delete args.page;
         else args.page = resolved.page;
       }
+      const _cut = wholeList(name, args);
       // searchUsers — force structured-array output. BD's default is an HTML
       // markup blob agents can't parse; force `array` so the wrapper always
       // gets records. Spec already removed the html option from the input
@@ -13205,6 +13202,7 @@ async function main() {
 
       const commaEq = toolDef.method === "GET" && /^list/.test(name) ? commaEqRewrite(queryParams) : null;
       let result = await makeRequest(config, toolDef.method, urlPath, queryParams, bodyParams, clearFields);
+      if (_cut) result = await restOfList(result, (page) => makeRequest(config, "GET", urlPath, { ...queryParams, page }, null));
       if (commaEq) commaEqFilter(result, commaEq);
       const alt = MERGED_LIST_TOOLS.has(name) ? likeAsContains(queryParams) : null;
       let refused = !!alt && JSON.stringify(result.body || "").indexOf("requires a SQL wildcard") > -1;
@@ -13360,6 +13358,11 @@ async function main() {
         // Default-deny reserved data_types on listPostTypes / getPostType.
         // Caller opts in via explicit data_type=<value> (single or comma-list).
         result.body = applyReservedDataTypeFilter(result.body, args, name);
+      }
+      if (_cut) {
+        cutPage(result.body, _cut);
+        const pastEnd = emptyPageError(_pageNumber, result.body);
+        if (pastEnd) return { content: [{ type: "text", text: JSON.stringify({ status: "error", code: -32602, message: pastEnd }) }] };
       }
       if (name === "getWebPage" && result.body && typeof result.body === "object") {
         const homeRow = Array.isArray(result.body.message) ? result.body.message[0] : result.body.message;
