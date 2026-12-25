@@ -74,7 +74,6 @@ After the API returns success, BD asynchronously downloads the image and replace
   - Setting OFF (default for most sites): BD rejects duplicate `email` on create with a validation error.
   - Setting ON: duplicate `email` values are accepted and stored. Identical `email` + `password` pairs are also accepted — BD does NOT do an extra uniqueness check on the pair.
   - The setting is not exposed via API. For idempotent import pipelines: call `listUsers` with `property=email&property_value=<email>` before create and check for existing records, OR attempt the create and handle a rejection by falling back to `updateUser`.
-- `token` (when supplied) must be exactly 32 alphanumeric characters AND unique across all members.
 
 ### Validation behaviors
 - URL fields (`website`, `booking_link`, `blog`, `facebook`, `twitter`, `linkedin`, `instagram`, etc.) are validated on write; invalid formats are silently skipped (not rejected — the rest of the payload still saves). Must start with `http://` or `https://`.

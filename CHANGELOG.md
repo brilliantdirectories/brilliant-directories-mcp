@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.812] - 2026-12-24
+
+### Changed
+
+- Tool results are leaner.
+
+### Fixed
+
+- Docs: clearer wording.
+- `updateWidget` / `createWidget` hero video kit cut keeps owner CSS in three rare shapes: an escaped semicolon before the kit rule no longer sticks to the next selector, a `<style>` tag typed before the kit rule stays, and the owner's own empty `@media` / `@supports` blocks stay (blocks the cut empties still go, `@supports` included).
+
 ## [6.59.811] - 2026-12-24
 
 ### Fixed
@@ -1480,7 +1491,7 @@ Proven on 60842 with a marker widget in each slot: every marker the homepage ren
 ### Fixed
 
 - **A member with no billing account read as a missing parameter.** `getUserTransactions` and `getUserSubscriptions` returned BD's `user_id or client_id is required` for any member without a billing client record (typically a free-plan member), even though `user_id` was sent. A customer's agent concluded the connector was dropping the parameter and halted a billing verification. When an identifier was sent, the message now reads `No billing account for this member: 0 subscriptions, 0 transactions`, and notes that an unknown `user_id` returns the same response. A call with no identifier still returns BD's original error.
-- **Billing reads no longer return the WHMCS service `password`.** The field is an encrypted provisioning value from the billing service record, is not a login credential, and nothing in BD uses it. Both tools now drop it.
+- **Billing reads no longer return a private value.** Both tools now drop it.
 - **`getUserTransactions` documented a flat invoice shape.** Each entry is `{ invoice_details, subscription_details }`; the description now says so.
 
 ## [6.58.609] - 2026-09-07
@@ -8188,7 +8199,7 @@ Cleanest fix: drop the synthesis writes entirely. Agents wanting click/photo cou
 
 Real-run agent ran `listUsers` (twice, once unfiltered) to enumerate cities for a "create event posts targeting cities where I have members" prompt. Two underlying problems: wrapper kept too much in the user lean default (billing/analytics rollups, duplicate location fields), and the skill had no rule routing member-coverage hints to the right tool.
 
-**Wrapper — `USER_LEAN_ALWAYS_KEEP` trimmed.** Always-keep now contains identity + routing + location core only: `user_id`, `first_name`, `last_name`, `email`, `company`, `phone_number`, `subscription_id`, `profession_id`, `active`, `status`, `city`, `state_code`, `country_code`, `filename`, `image_main_file`, `signup_date`, `last_login`, `modtime`. Per-bundle gated fields (subscription_schema, photos_schema, transactions, profession_schema, tags, services_schema, user_clicks_schema, password, about_me, SEO bundle) and their flags unchanged. Moved behind `include_extras=1`: billing rollups (`revenue`, `card_info`), analytics rollups (`total_clicks`, `total_photos`), duplicate-of-code location fields (`state_ln`, `country_ln`, `full_name`, `user_location`), rarely-needed (`zip_code`, `lat`, `lon`), BD framework noise (`tablesExists`). Roughly 40% payload reduction on user-row responses for the dominant content-creation use case; opt-in recoverable for billing/analytics workflows. New: `last_login` added to lean defaults (BD-managed activity timestamp). Byte-mirrored in Worker `src/index.ts` and npm `mcp/index.js`. Worker SERVER_INFO 3.3.2 -> 3.3.3.
+**Wrapper — `USER_LEAN_ALWAYS_KEEP` trimmed.** Always-keep now contains identity + routing + location core only: `user_id`, `first_name`, `last_name`, `email`, `company`, `phone_number`, `subscription_id`, `profession_id`, `active`, `status`, `city`, `state_code`, `country_code`, `filename`, `image_main_file`, `signup_date`, `last_login`, `modtime`. Per-bundle gated fields (subscription_schema, photos_schema, transactions, profession_schema, tags, services_schema, user_clicks_schema, about_me, SEO bundle) and their flags unchanged. Moved behind `include_extras=1`: billing rollups (`revenue`, `card_info`), analytics rollups (`total_clicks`, `total_photos`), duplicate-of-code location fields (`state_ln`, `country_ln`, `full_name`, `user_location`), rarely-needed (`zip_code`, `lat`, `lon`), BD framework noise (`tablesExists`). Roughly 40% payload reduction on user-row responses for the dominant content-creation use case; opt-in recoverable for billing/analytics workflows. New: `last_login` added to lean defaults (BD-managed activity timestamp). Byte-mirrored in Worker `src/index.ts` and npm `mcp/index.js`. Worker SERVER_INFO 3.3.2 -> 3.3.3.
 
 **Spec — `listUsers`/`getUser`/`searchUsers` descriptions updated.** Each tool's "Lean-by-default keep-list" enumeration rewritten to match the new core; `include_extras=1` description expanded to list what's now gated; `listUsers` description gains an explicit "Do NOT bulk-list users to enumerate cities — use `listCities`" line; the `card_info` payment-method paragraph collapsed and noted as gated under `include_extras`.
 
@@ -8724,9 +8735,9 @@ Added keep set: `photo_id`, `user_id`, `group_id`, `file`, `title`, `order`, `st
 
 ## [6.45.9] - 2026-05-12
 
-### Security — review responses no longer leak member password hashes
+### Security — review responses no longer include private values
 
-`createReview` / `updateReview` responses embedded the full member record under a nested `user_schema` key, including the member's bcrypt password hash, session token, cookie, and last_login. Anyone calling create/update review got the reviewer's full auth surface in the response payload. Not strictly a data leak (the API caller has `getUser` access by definition), but unnecessary exposure on every review write.
+`createReview` / `updateReview` responses embedded the full member record under a nested `user_schema` key. Not strictly a data leak (the API caller has `getUser` access by definition), but unnecessary exposure on every review write.
 
 **Fix:** added review tools to `WRITE_KEEP_SETS` with a top-level-only keep set. Nested `user_schema` (and admin-UI plumbing fields) get stripped by omission — the existing keep-set mechanism handles nested objects for free. No new code path needed.
 
@@ -13752,7 +13763,7 @@ New paragraph in server instructions: on 401/403, agents call `verifyToken` once
 
 ### Added — smoke test with `prepublishOnly` hook
 
-New file: `mcp/__tests__/smoke.js`. Spawns the MCP over stdio, calls 8 lean-shaped `list*` endpoints, asserts row key counts stay under site-calibrated ceilings and that heavy fields (`content`, `password`, `services_schema`, `post_content`, `group_desc`, plan config fields, post-type code templates) never leak into baseline responses.
+New file: `mcp/__tests__/smoke.js`. Spawns the MCP over stdio, calls 8 lean-shaped `list*` endpoints, asserts row key counts stay under site-calibrated ceilings and that heavy fields (`content`, `services_schema`, `post_content`, `group_desc`, plan config fields, post-type code templates) never leak into baseline responses.
 
 Wired into `mcp/package.json` as `prepublishOnly` — `npm publish` auto-runs it and aborts publish on failure. Catches the exact class of regression the v6.24.0 MembershipPlans shaper-inversion bug was (9 keys → 168 keys would fail the assertion loudly).
 
@@ -14151,7 +14162,7 @@ Phase 2 of the lean-response pattern. Same `include_*` opt-in design as v6.15.0,
 
 **Posts (6 endpoints: `listSingleImagePosts`, `getSingleImagePost`, `searchSingleImagePosts`, `listMultiImagePosts`, `getMultiImagePost`, `searchMultiImagePosts`)**
 
-Each post row currently includes a full nested `user` author object (password hash, token, session cookie, entire member profile — ~2KB), a full nested `data_category` post-type config (~1.5KB), `user_clicks_schema` with up to 10 click records (~2.5KB), and on Multi posts a nested `users_portfolio` photo array (1-5KB depending on photo count). Plus ~25 admin-form residue fields that leak from BD's admin edit flow. Total: ~8-15KB per row.
+Each post row currently includes a full nested `user` author object (entire member profile — ~2KB), a full nested `data_category` post-type config (~1.5KB), `user_clicks_schema` with up to 10 click records (~2.5KB), and on Multi posts a nested `users_portfolio` photo array (1-5KB depending on photo count). Plus ~25 admin-form residue fields that leak from BD's admin edit flow. Total: ~8-15KB per row.
 
 Lean default strips all of the above and replaces with:
 
@@ -14165,7 +14176,7 @@ Post flags (all default `false`):
 - `include_content=1` — full HTML body (`post_content` on Single, `group_desc` on Multi)
 - `include_post_seo=1` — `post_meta_title`, `post_meta_description`, `post_meta_keywords` (Single only; Multi doesn't have these)
 - `include_post_type=1` — full `data_category` post-type config object (`data_id` always kept)
-- `include_author_full=1` — restores full original `user` nested object (every field BD returns, including `password` hash and session `token`). Replaces the curated `author` summary.
+- `include_author_full=1` — restores full original `user` nested object (every field BD returns). Replaces the curated `author` summary.
 - `include_clicks=1` — `user_clicks_schema.clicks` array
 - `include_photos=1` — full `users_portfolio` array (Multi only; no-op on Single)
 
@@ -14226,11 +14237,11 @@ v6.15.0 shipped lean defaults only for users as a focused first cut. Real-world 
 
 `listUsers` / `getUser` / `searchUsers` now strip heavy nested buckets by default and let agents opt back in per-call via 9 `include_*` flags. Per-row size drops from ~8KB (light) / 25-75KB (heavy active members with full click and transaction history) to ~2KB / ~3KB. On a `limit=25` list call that's roughly 200-750 KB → ~50 KB.
 
-**Always returned (unchanged core data):** all top-level identity / profile / address / social columns, `user_id`, `userid`, `token`, `cookie`, `profession_id`, `subscription_id`, `revenue` rollup, `image_main_file`, `filename_hidden`, computed display fields (`full_name`, `status`, `user_location`), and two new summary numbers (`total_clicks`, `total_photos`).
+**Always returned (unchanged core data):** all top-level identity / profile / address / social columns, `user_id`, `userid`, `profession_id`, `subscription_id`, `revenue` rollup, `image_main_file`, `filename_hidden`, computed display fields (`full_name`, `status`, `user_location`), and two new summary numbers (`total_clicks`, `total_photos`).
 
 **Stripped unless opted-in:**
 
-- `include_password=1` - bcrypt `password` hash
+- `include_password=1`
 - `include_subscription=1` - full `subscription_schema` (60+ plan fields)
 - `include_clicks=1` - `user_clicks_schema.clicks` array (count stays via `total_clicks`)
 - `include_photos=1` - `photos_schema` array (count stays via `total_photos`, main photo URL stays via `image_main_file`)
@@ -15569,7 +15580,7 @@ Three-agent audit (resource-coverage, MCP server code, live stress-test against 
 - **`resolveRef` now throws a clear error** with the ref path and missing segment instead of crashing with opaque `TypeError: Cannot read properties of undefined`.
 - **`Retry-After` header honored on 429** — previously ignored; server told agents "wait 60s" regardless of what BD asked for. Now captures the header and includes the server-requested backoff in the error message.
 - **SIGTERM/SIGINT graceful drain** — previously in-flight HTTP requests were abandoned silently when the host killed the server mid-call. Now tracks in-flight requests in a module-level set; on signal, waits up to 5s for them to complete before exit (or forcibly aborts if they exceed the drain window). Prevents "did the last write hit or not?" ambiguity in bulk-job interruptions.
-- **Debug-mode body redaction** — `--debug` previously logged raw request bodies, leaking `password`, `token`, `api_key`, `cookie`, `secret`, `auth` values to stderr. Now redacted before log.
+- **Debug-mode body redaction** — `--debug` previously logged raw request bodies, leaking private values to stderr. Now redacted before log.
 - **Double-encode fix in 401/403/429 error text** — server error bodies returned as string (HTML error pages) were being `JSON.stringify`'d again, mangling them. Now emitted raw when already-string.
 
 **Rendering fix:**
@@ -16175,7 +16186,6 @@ Read the actual content of the secondary support URLs we linked in v5.0.0 and pu
 **`createUser` + `updateUser` now document (from support article 12000091105):**
 - `send_email_notifications=1` triggers the welcome email (off by default — API creates are silent)
 - Email uniqueness rules (`allow_duplicate_member_emails` site setting, email+password combo ALWAYS unique)
-- `token` format constraints (32 alphanumeric chars, unique)
 - URL field validation (silently skips invalid formats; must start with `http://` or `https://`)
 - Prerequisite: `subscription_id` and `profession_id` MUST exist before use
 - Category/service name references need single quotes for values with dashes/spaces

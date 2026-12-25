@@ -27,7 +27,7 @@ Supports pagination + filtering.
 
 **Required:** `lead_name`, `lead_email`, `lead_phone`, `lead_message`, `lead_location`, `top_id`
 
-**Response includes:** `lead_id`, `token`, `date_added`, `status`, `lead_price`, `lead_status`, `flow_source`
+**Response includes:** `lead_id`, `date_added`, `status`, `lead_price`, `lead_status`, `flow_source`
 
 ### 4. Match Lead
 `POST /api/v2/leads/match`

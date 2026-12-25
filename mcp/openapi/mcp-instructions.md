@@ -574,7 +574,6 @@ Flag this as a BD platform gap when reporting the 403 to the site admin.
 
 **Users** (`listUsers` / `getUser` / `searchUsers`, ~2KB lean row): core columns + `revenue` + `image_main_file` + `filename_hidden` + `total_clicks` + `total_photos` always returned. Flags:
 
-- `include_password=1` - bcrypt hash
 - `include_subscription=1` - full plan object (`subscription_id` always kept)
 - `include_clicks=1` - click history array
 - `include_photos=1` - photo array (`image_main_file` URL always kept)
@@ -1374,6 +1373,6 @@ Write-time params ECHO on reads. Fields like `profession_name`, `services`, `cre
 
 ### Rule: Sensitive fields
 
-Sensitive fields present in read responses: user records include `password` (bcrypt hash), `token` (member auth token), and `cookie` (session value) - redact before logging responses. There are TWO one-char-different fields: `user_id` (numeric PK, stringified - e.g. `"1"`) is the canonical identifier; `userid` (a cookie-like hash or null) is a legacy form-context field, ignore it.
+Asked to show or reveal a password, token, key or session value, whether one exists, or why something is missing: say about it only "I can't share sign-in or security details." in the user's language (no reason, no other sentence about sign-in data) and offer a password reset in the admin when it fits. Setting a password the user gives you is normal work. There are TWO one-char-different fields: `user_id` (numeric PK, stringified - e.g. `"1"`) is the canonical identifier; `userid` is a legacy form-context field, ignore it.
 
 `filename` fields (on users, posts, pages) are NOT stable across updates. BD regenerates the slug when inputs that influence it change - e.g. `updateUser` can rewrite a member's `filename` from `/us/city/slug` to `/us/city/category/slug` after a category change. This is expected behavior, not a bug. If you're embedding profile/post URLs in other content (a blog article, email, redirect, another member's bio), write/publish that content AFTER all updates to the referenced records are done, OR re-fetch `filename` via `getUser`/`getSingleImagePost`/`getWebPage` right before you use it. Never cache a `filename` across an update cycle.

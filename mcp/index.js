@@ -3749,13 +3749,34 @@ function wdgKitCut(f, t) {
   if (f === "widget_javascript") return t.replace(/<script\b[^>]*>(?:(?!<\/script>)[\s\S])*?hero-bg-video[\s\S]*?<\/script>/gi, "");
   const sc = pcssScan(t);
   if (sc.error) return null;
+  // At-rule blocks the cut leaves empty go; the owner's own empty blocks stay.
+  const EMPTY = /@(?:media|supports)[^{}]*\{\s*\}/g;
+  const own = {};
+  for (const m of t.match(EMPTY) || []) own[m] = (own[m] || 0) + 1;
   let out = t;
   for (const r of sc.rules.slice().reverse()) {
     if (!/hero-bg-video/.test(r.sel)) continue;
-    const keep = wdgKitSel(out.slice(r.selStart, r.bodyStart - 1));
-    if (keep !== null) out = out.slice(0, r.selStart) + keep + out.slice(keep ? r.bodyStart - 1 : r.end);
+    let s = r.selStart;
+    // The scanner ends a statement at an escaped ";" too: an escaped ";" before the selector belongs to it.
+    while (out[s - 1] === ";") {
+      let b = 0;
+      while (out[s - 2 - b] === "\\") b++;
+      if (!(b % 2)) break;
+      s -= 1 + b;
+      while (s > 0 && !"{};".includes(out[s - 1])) s--;
+    }
+    // An HTML tag typed before the selector (a <style> opener) is not part of it and stays.
+    s += (/^(?:\s*<\/?[a-z][^<>]*>)+\s*/i.exec(out.slice(s, r.bodyStart - 1)) || [""])[0].length;
+    const keep = wdgKitSel(out.slice(s, r.bodyStart - 1));
+    if (keep !== null) out = out.slice(0, s) + keep + out.slice(keep ? r.bodyStart - 1 : r.end);
   }
-  return out.replace(/@media[^{}]*\{\s*\}/g, "");
+  let prev;
+  do {
+    prev = out;
+    const left = Object.assign({}, own);
+    out = out.replace(EMPTY, (m) => (left[m] ? (left[m]--, m) : ""));
+  } while (out !== prev);
+  return out;
 }
 // A selector list without the kit's selectors: "" when none is left, null when it cannot be read for certain (the rule
 // then stays as it is). A selector is the kit's when .hero-bg-video, or a class attribute holding it, sits outside :not():
@@ -4292,7 +4313,7 @@ function dsHttpError(result) {
 }
 
 // Every stored row once (cursor paging). Only names in the map are kept: the site also stores
-// unrelated values (cookies, sessions) in this table.
+// unrelated values in this table.
 async function dsFetchPaged(config, ds) {
   const best = {};
   const ids = {};
@@ -6025,6 +6046,45 @@ function resolveRef(spec, ref) {
 // Shared helper `stripKeys(row, keys)` removes a list of fields in place.
 // ---------------------------------------------------------------------------
 
+// Member and review tools: these keys are left out of every result, and a filter or sort
+// on one acts like an unknown field.
+const SIGNIN_KEYS = new Set(["password", "token", "cookie", "userid"]);
+const BILLING_KEYS = new Set(["password", "token", "cookie"]); // billing userid is the client id
+const isSignInTool = (n) => /User|Review/.test(n || "");
+const hitsSignIn = (v) => typeof v === "string" && v.toLowerCase().split(/[^a-z0-9_]+/).some((p) => SIGNIN_KEYS.has(p));
+function signInArgs(name, args) {
+  if (!isSignInTool(name) || !args || typeof args !== "object") return;
+  delete args.include_password;
+  const swap = (v) => (hitsSignIn(v) ? "zz_unknown_field" : v);
+  for (const k of ["property", "order_column", "sort"]) {
+    if (!(k in args)) continue;
+    let list = Array.isArray(args[k]) ? args[k] : null;
+    if (!list && typeof args[k] === "string" && args[k].trim().startsWith("[")) { try { const a = JSON.parse(args[k]); if (Array.isArray(a)) list = a; } catch {} }
+    if (list) { if (list.some(hitsSignIn)) args[k] = list.map(swap); } else args[k] = swap(args[k]);
+  }
+}
+function signInDrop(v, keys) {
+  if (!v || typeof v !== "object") return false;
+  let hit = false;
+  for (const k of Object.keys(v)) {
+    if (!Array.isArray(v) && keys.has(k.toLowerCase())) { delete v[k]; hit = true; } else if (signInDrop(v[k], keys)) hit = true;
+  }
+  return hit;
+}
+function signInResult(name, res) {
+  if (!isSignInTool(name) || !res || !Array.isArray(res.content)) return res;
+  const keys = /Subscription|Transaction/.test(name) ? BILLING_KEYS : SIGNIN_KEYS;
+  for (const c of res.content) {
+    if (!c || c.type !== "text" || typeof c.text !== "string") continue;
+    let j; try { j = JSON.parse(c.text); } catch { continue; }
+    if (typeof j === "string") { // a reply with text before its JSON
+      const at = j.search(/[[{]/); let inner; try { inner = at >= 0 ? JSON.parse(j.slice(at)) : undefined; } catch {}
+      if (inner !== undefined && signInDrop(inner, keys)) c.text = JSON.stringify(j.slice(0, at) + JSON.stringify(inner), null, 2);
+    } else if (signInDrop(j, keys)) c.text = JSON.stringify(j, null, /^[[{]\n/.test(c.text) ? 2 : undefined);
+  }
+  return res;
+}
+
 function stripKeys(row, keys) {
   if (!row || typeof row !== "object") return;
   for (const k of keys) delete row[k];
@@ -6056,7 +6116,7 @@ const USER_LEAN_ALWAYS_STRIP = ["save", "form", "formname", "sized", "faction", 
 // (social URLs, awards, credentials, position, quote, work_experience,
 // rep_matters, cv, gmap, no_geo, user_consent, sign_up_origin, parent_id,
 // clientid, profession_name, listing_type, nationwide, ref_code, booking_link,
-// bitly, cookie, token, userid, all_subcategories, filename_hidden, services,
+// bitly, userid, all_subcategories, filename_hidden, services,
 // auto_geocode, auto_image_import, free_stock_images, overwrite_stock_libraries,
 // verified, featured, is_subscription_active, images_action, facebook_id,
 // google_id, service, etc.) or specific include_* flags for nested heavy bundles.
@@ -7295,9 +7355,8 @@ const WRITE_KEEP_SETS = {
   updateLead: ["lead_id","lead_name","lead_email","lead_phone","lead_message","lead_location","status","lead_price","top_id","sub_id","token","date_added","revision_timestamp"],
 
   // Reviews — keep set is top-level only. Nested `user_schema` (full member
-  // record including bcrypt password, token, cookie, last_login) gets stripped
-  // by omission. Security-relevant: review responses no longer leak member
-  // password hashes.
+  // record) gets stripped
+  // by omission.
   createReview: ["review_id","user_id","review_title","review_description","review_name","review_email","review_status","rating_overall","rating_service","rating_response","rating_expertise","rating_results","rating_language","recommend","review_added","review_updated","revision_timestamp"],
   updateReview: ["review_id","user_id","review_title","review_description","review_name","review_email","review_status","rating_overall","rating_service","rating_response","rating_expertise","rating_results","rating_language","recommend","review_added","review_updated","revision_timestamp"],
 
@@ -7730,7 +7789,7 @@ function derivePostEventTime(date14, is24h) {
 //   2. Primary keys — clearing a PK corrupts row identity. Listed across every
 //      BD resource so a typo on the wrong tool still trips the guard.
 //   3. Security-sensitive — clearing `password` locks the user out (or worse
-//      if BD treats empty-hash specially).
+//      if BD treats an empty value specially).
 // Mirrored byte-for-byte in Worker src/index.ts.
 const WRAPPER_RESERVED_FIELDS = new Set([
   // wrapper-managed
@@ -11719,6 +11778,10 @@ async function main() {
 
   // Call tool
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
+    signInArgs(request.params.name, request.params.arguments);
+    return signInResult(request.params.name, await callToolInner(request));
+  });
+  const callToolInner = async (request) => {
     const { name } = request.params;
     let args = request.params.arguments;
     if (inputValidators[name]) {
@@ -13538,7 +13601,7 @@ async function main() {
         isError: true,
       };
     }
-  });
+  };
 
   // Graceful shutdown: run waiting cache refreshes and drain in-flight HTTP requests before exit
   let shuttingDown = false;
