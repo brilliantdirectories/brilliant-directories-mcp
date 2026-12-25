@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.813] - 2026-12-25
+
+### Fixed
+
+- A YouTube background video shows on a phone's first visit, on the homepage hero and in a section of any page.
+
 ## [6.59.812] - 2026-12-24
 
 ### Changed

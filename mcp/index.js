@@ -3399,7 +3399,7 @@ const YT_FIELDS = ["widget_data", "widget_javascript", "content", "content_head"
 // A background video must show nothing but the video. The site's thumbnail and YouTube's own play button and title are
 // drawn until playback starts; Vimeo removes its controls only with background=1.
 function ytBackground(v) {
-  if (/youtube(-nocookie)?\.com\/embed/i.test(v) && /autoplay=1/i.test(v) && /controls=0/i.test(v) && !(/nolazy=1/i.test(v) && /enablejsapi=1/i.test(v))) return "a YouTube background video (autoplay=1, controls=0) shows a play button on load: first the site's thumbnail, then YouTube's own, until it plays. Put nolazy=1, enablejsapi=1 and cc_load_policy=3 (no captions) in the embed URL, keep the iframe at opacity 0, and show it when YT.Player onStateChange reports 1 (playing).";
+  if (/youtube(-nocookie)?\.com\/embed/i.test(v) && /autoplay=1/i.test(v) && /controls=0/i.test(v) && !(/nolazy=1/i.test(v) && /enablejsapi=1/i.test(v))) return "a YouTube background video (autoplay=1, controls=0) shows a play button on load: first the site's thumbnail, then YouTube's own, until it plays. getDesignSettings {block: \"hero.background\"} gives the markup, CSS and script that show nothing but the video, for the homepage hero and (with data-here) for a section of any page. Use them as written: a script written by hand misses the start and the video stays hidden, on phones most of all.";
   if (/youtube(-nocookie)?\.com\/embed/i.test(v) && /autoplay=1/i.test(v) && /controls=0/i.test(v) && !/cc_load_policy=[03]/i.test(v)) return "a muted YouTube background video shows captions by itself when the video has them. Add cc_load_policy=3 to the embed URL.";
   if (/player\.vimeo\.com\/video\//i.test(v) && /autoplay=1/i.test(v) && /muted=1/i.test(v) && !/background=1/i.test(v)) return "a Vimeo background video needs background=1 in the player URL: it removes the controls and plays muted in a loop.";
   const tag = (/<video\b[^>]*\bautoplay\b[^>]*>/i.exec(v) || [""])[0];
@@ -3705,7 +3705,7 @@ async function wdgHeroBgKit(config, tool, args, orig) {
   if (!DS_EXTRA.some((n) => dsfKey(n) === dsfKey(w.widget_name))) return null;
   const code = String(w.widget_data || "") + "\n" + String(w.widget_javascript || "");
   if (!WDG_AUTOPLAY.test(code)) return null;
-  if (/hero-bg-video/.test(code) && /first_container[\s\S]*insertBefore/.test(code)) return null;
+  if (/hero-bg-video/.test(code) && !/\bdata-here\b/.test(String(w.widget_data || "")) && /first_container[\s\S]*insertBefore/.test(code)) return null;
   if (o && wdgVidTags(o) === wdgVidTags(w)) return null;
   return `Nothing was written. "${w.widget_name}" prints inside the hero's content row, under the title and search, so a video placed in it covers that row only, not the hero. A background video behind the whole hero is the kit in getDesignSettings {block: "hero.background"}: send its widget_data, widget_style and widget_javascript to this widget together; its script moves the video behind the hero. To keep a video in this row on purpose, send the same call with own_video: true.`;
 }
@@ -3942,7 +3942,7 @@ async function vidSourceDead(args, orig) {
   }));
   return bad.find(Boolean) || null;
 }
-const VID_BG_NOTE = "A background video stays under the content when its layer is position:absolute; inset:0; z-index:0; overflow:hidden inside a position:relative section, the tint is its own layer above it, and the content is position:relative with a higher z-index. It fills the section at any height when the layer also has container-type:size and an iframe has position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:max(100cqw,177.78cqh); height:max(100cqh,56.25cqw); max-width:none (sizes in vh and vw alone leave black bands when the section is shaped unlike the screen), and a <video> has width:100%; height:100%; object-fit:cover. Behind the homepage hero: getDesignSettings {block: \"hero.background\"} gives the widget markup that works as written.";
+const VID_BG_NOTE = "A background video stays under the content when its layer is position:absolute; inset:0; z-index:0; overflow:hidden inside a position:relative section, the tint is its own layer above it, and the content is position:relative with a higher z-index. It fills the section at any height when the layer also has container-type:size and an iframe has position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:max(100cqw,177.78cqh); height:max(100cqh,56.25cqw); max-width:none (sizes in vh and vw alone leave black bands when the section is shaped unlike the screen), and a <video> has width:100%; height:100%; object-fit:cover. Behind the homepage hero, and for a YouTube video on any page: getDesignSettings {block: \"hero.background\"} gives the markup, CSS and script that work as written.";
 function vidIsBackground(args) {
   return YT_FIELDS.some((f) => { const v = args && typeof args[f] === "string" ? args[f] : ""; return !!vidKind(v) && (/controls=0|background=1/i.test(v) || /<video\b[^>]*\bautoplay\b(?![^>]*\bcontrols\b)/i.test(v)); });
 }
