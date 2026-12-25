@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.818] - 2026-12-25
+
+### Fixed
+
+- `searchByName`: when the site's request limit stops a search, the result says that the search was not finished and which kinds were not searched, not that no record has the name. A kind the API key may not read, and a kind the site did not answer for, are named the same way.
+- `searchByName` with a `kind`: that kind is searched first and the others only when it has no record of the name, so a search takes fewer requests.
+- `searchByName`: names are compared without invisible characters, and a name typed without its arrow is found.
+- Removing a hero video from a widget leaves the owner's own content in place, also when a class name in it begins like the video's.
+- `getMenuItem`: the result for one item carries no note about lists.
+
 ## [6.59.817] - 2026-12-25
 
 ### Fixed

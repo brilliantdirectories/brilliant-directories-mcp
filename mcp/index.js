@@ -3755,8 +3755,8 @@ async function wdgVideoWhich(config, tool, args, orig) {
 // The hero video kit shares its widget's fields with other hero design. A save that takes the kit's markup out
 // takes its CSS selectors and script out with it, and nothing else: a cleared field holding other content keeps it.
 function wdgKitCut(f, t) {
-  if (f === "widget_data") return t.replace(/<div\b[^>]*\bhero-bg-video\b[^>]*>[\s\S]*?<\/div>/gi, "");
-  if (f === "widget_javascript") return t.replace(/<script\b[^>]*>(?:(?!<\/script>)[\s\S])*?hero-bg-video[\s\S]*?<\/script>/gi, "");
+  if (f === "widget_data") return t.replace(/<div\b[^>]*\bclass\s*=\s*["']?(?:[^"'>]*\s)?hero-bg-video(?![\w-])[^>]*>[\s\S]*?<\/div>/gi, "");
+  if (f === "widget_javascript") return t.replace(/<script\b[^>]*>(?:(?!<\/script>)[\s\S])*?\.hero-bg-video(?![\w-])[\s\S]*?<\/script>/gi, "");
   const sc = pcssScan(t);
   if (sc.error) return null;
   // At-rule blocks the cut leaves empty go; the owner's own empty blocks stay.
@@ -3868,7 +3868,7 @@ async function wdgClearKeeps(config, tool, args, cl, orig) {
     o = r && r.body && (Array.isArray(r.body.message) ? r.body.message[0] : r.body.message && typeof r.body.message === "object" ? r.body.message : null);
     if (!o) return null;
   }
-  if (!/hero-bg-video/.test(String(o.widget_data || ""))) return null;
+  if (!/hero-bg-video/.test(String(o.widget_data || "")) || wdgKitCut("widget_data", String(o.widget_data || "")) === String(o.widget_data || "")) return null;
   const kept = [];
   for (const f of ["widget_data", "widget_style", "widget_javascript"]) {
     const inCl = cl.indexOf(f) >= 0;
@@ -7230,7 +7230,9 @@ function applyMenuItemLean(body, includeFlags, single, args) {
     for (const k of Object.keys(row)) if (allow.has(k)) out[k] = row[k];
     return out;
   };
-  if (Array.isArray(body.message)) {
+  if (Array.isArray(body.message) && single) {
+    body.message = body.message.map(shapeRow);
+  } else if (Array.isArray(body.message)) {
     const before = body.message.length;
     const noLink = body.message.filter((r) => r && typeof r === "object" && !hasLink(r)).map((r) => r.menu_name);
     let filtered = body.message;
@@ -9278,14 +9280,15 @@ function _nameScore(user, rec) {
 }
 
 // A name as the owner reads it: no markup (a header item's icon) or entities (NAME_ENTITIES and numeric, as Butler's
-// aicNameText reads them), any case, spaces collapsed. loose also reads
-// curly quotes and dashes as plain ones and sets emoji aside, for a name typed without them.
+// aicNameText reads them), any case, accents as single letters, invisible characters dropped, spaces collapsed. loose also
+// reads curly quotes and dashes as plain ones and sets emoji and arrows aside, for a name typed without them.
 const NAME_ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", lsquo: "\u2018", rsquo: "\u2019", ldquo: "\u201C", rdquo: "\u201D", ndash: "\u2013", mdash: "\u2014", hellip: "\u2026" };
 function _nameKey(v, loose) {
   let s = String(v ?? "").replace(/<\/?[a-z][^<>]*>/gi, "")
     .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => { if (e[0] !== "#") return NAME_ENTITIES[e.toLowerCase()] ?? m; const n = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return n > 0 && n <= 0x10ffff && (n < 0xd800 || n > 0xdfff) ? String.fromCodePoint(n) : m; });
+  s = s.normalize("NFC").replace(/[\u200B\u200C\u200E\u200F\u2060\uFEFF\u00AD]/g, "");
   if (loose) s = s.replace(/[\u2018\u2019\u201A\u201B\u2032\u00B4`]/g, "'").replace(/[\u201C-\u201F\u2033]/g, '"').replace(/[\u2010-\u2015\u2212]/g, "-")
-    .replace(/[\p{So}\p{Cs}\uFE0E\uFE0F\u200D\u20E3\u{1F3FB}-\u{1F3FF}\u{E0020}-\u{E007F}]+/gu, " ");
+    .replace(/[\p{So}\p{Cs}\u2190-\u21FF\u27F0-\u27FF\u2900-\u297F\uFE0E\uFE0F\u200D\u20E3\u{1F3FB}-\u{1F3FF}\u{E0020}-\u{E007F}]+/gu, " ");
   return s.replace(/[\s\u00A0]+/g, " ").trim().toLowerCase();
 }
 
@@ -9306,13 +9309,17 @@ async function searchByName(config, args) {
   const ofKind = (m) => !kindWords.length || kindWords.some((k) => m.kind === k || m.kind.endsWith(" " + k));
   const written = forms.map((f) => f.kind).filter(Boolean);
   const ofWritten = (m) => !written.length || written.some((k) => m.kind === k || m.kind.endsWith(" " + k));
+  let limited = "";
   const get = async (k, col, op, val, limit) => {
+    if (limited) return { error: limited, limit: true };
     try {
       const q = col ? { property: col, property_value: val, property_operator: op, limit } : { limit };
       const b = _sbBody(await makeRequest(config, "GET", k.path, q, null));
       if (b && b.status === "success" && Array.isArray(b.message)) return { rows: b.message, cut: Number(b.total) > b.message.length };
       if (b && b.status === "error" && / not found$/.test(String(b.message))) return { rows: [] };
-      return { error: String((b && (b.errors ? b.errors.join(" ") : b.message)) || "no answer") };
+      const err = String((b && (b.errors ? b.errors.join(" ") : b.message)) || "no answer");
+      if (err.startsWith("Too many API requests per minute")) { limited = err; return { error: err, limit: true }; }
+      return { error: err };
     } catch (e) {
       return { error: String((e && e.message) || e) };
     }
@@ -9321,6 +9328,8 @@ async function searchByName(config, args) {
     const r = await get(k, col, k.op, val, limit);
     return r.error && r.error.indexOf("requires a SQL wildcard") > -1 ? get(k, col, "contains", val, limit) : r;
   };
+  const limitKinds = new Set();
+  const fail = (k, r) => { if (!errors[k.kind]) errors[k.kind] = String(r.error); if (r.limit) limitKinds.add(k.kind); };
   const matches = [], others = new Map(), errors = {}, seen = new Set();
   const take = (k, row, exact) => {
     const id = row[k.id] == null || row[k.id] === "" ? null : Number(row[k.id]);
@@ -9334,19 +9343,21 @@ async function searchByName(config, args) {
     if (exact && (hit(row[k.name]) || (k.title && hit(row[k.title])) || (k.nickname && hit(row[k.nickname])))) { seen.add(key); matches.push(o); return; }
     if (!exact || !others.has(key)) others.set(key, o);
   };
-  await Promise.all(NAME_LOOKUP_KINDS.map(async (k) => {
+  const pass = (list) => Promise.all(list.map(async (k) => {
     for (const col of [k.nickname, k.title, k.name].filter(Boolean)) {
       const rs = await Promise.all(forms.map((f) => find(k, col, f.base, 20)));
       const bad = rs.find((r) => r.error);
-      if (bad) { errors[k.kind] = String(bad.error); return; }
+      if (bad) { fail(k, bad); return; }
       const rows = [].concat(...rs.map((r) => r.rows));
       if (rs.some((r) => r.cut) && !words.some((w) => w.includes(","))) {
         const x = await get(k, col, "in", words.join(","), 20);
+        if (x.error) fail(k, x);
         if (x.rows) rows.push(...x.rows);
       }
       for (const row of rows) take(k, row, true);
     }
   }));
+  await pass(NAME_LOOKUP_KINDS.filter(ofKind));
   const out = { status: "success", name: raw };
   out.matches = matches.filter(ofKind);
   const kinds = [...new Set(out.matches.map((m) => m.kind))];
@@ -9354,8 +9365,8 @@ async function searchByName(config, args) {
     const users = forms.map((f) => _nameTokens(f.base));
     const probe = [...new Set(users.flat())].filter((t) => t.length >= 3).sort((a, b) => b.length - a.length).slice(0, 2 * forms.length);
     await Promise.all(NAME_LOOKUP_KINDS.filter((k) => !errors[k.kind] && ofKind(k)).map(async (k) => {
-      if (k.whole) { for (const r of await Promise.all([get(k, null, null, null, 100), k.op === "like" ? get(k, "is_default", "eq", "true", 100) : { rows: [] }])) for (const row of r.rows || []) take(k, row, false); return; }
-      for (const col of [k.nickname, k.title || k.name].filter(Boolean)) for (const t of probe) { const r = await find(k, col, t, 20); for (const row of r.rows || []) take(k, row, false); }
+      if (k.whole) { await Promise.all([get(k, null, null, null, 100), k.op === "like" ? get(k, "is_default", "eq", "true", 100) : { rows: [], error: "" }]).then((rs) => rs.forEach((r, i) => { if (r.error && (i === 0 || r.limit)) fail(k, r); for (const row of r.rows || []) take(k, row, false); })); return; }
+      for (const col of [k.nickname, k.title || k.name].filter(Boolean)) for (const t of probe) { const r = await find(k, col, t, 20); if (r.error) { fail(k, r); return; } for (const row of r.rows || []) take(k, row, false); }
     }));
     const owned = new Set([...others.values()].concat(matches).filter((o) => o.id !== null).map((o) => o.kind + ":" + norm(o.name)));
     // A site copy also answers to its default's title, which users keep calling it after the copy is renamed.
@@ -9378,16 +9389,26 @@ async function searchByName(config, args) {
     if (loose.length) {
       out.matches = loose;
       out.loose = true;
-      if (loose.length > 1) out.message = `"${raw}" names ${loose.length} records once quotes, dashes and emoji are set aside: ask the user which one.`;
+      if (loose.length > 1) out.message = `"${raw}" names ${loose.length} records once quotes, dashes, emoji and arrows are set aside: ask the user which one.`;
       if (Object.keys(errors).length) out.not_checked = errors;
       return out;
     }
+    // The kind named has no record of that name: the other kinds are asked, so one that has it is listed first in similar.
+    if (kindWords.length) await pass(NAME_LOOKUP_KINDS.filter((k) => !ofKind(k)));
     const scored = [...others.values()].filter((o) => ofKind(o) && !(o.id === null && owned.has(o.kind + ":" + norm(o.name)))).map((o) => Object.assign(o, { score: Math.max(...users.map((u) => Math.max(...[o.name, o.title, o.nickname].concat(o.id === null ? [] : aka.get(o.kind + ":" + norm(o.name)) || []).map((v) => _nameScore(u, _nameTokens(v)))))) }));
     const near = scored.filter((o) => o.score >= 0.5 && ofWritten(o)).sort((a, b) => b.score - a.score);
     if (near.length && near[0].score >= 0.8 && (near.length === 1 || near[1].score <= near[0].score - 0.15)) out.closest = near[0];
     out.similar = matches.map((m) => Object.assign(m, { score: 1 })).concat(near).slice(0, 5);
     const looked = NAME_LOOKUP_KINDS.filter((k) => !errors[k.kind] && ofKind(k)).map((k) => k.kind);
     out.message = `No ${looked.length > 1 ? looked.slice(0, -1).join(", ") + " or " + looked[looked.length - 1] : looked[0] || "record"} on this site is named "${raw}".` + (out.closest ? " closest is the one record clearly closest to the words." : out.similar.length ? " similar holds the closest records, best first." : "");
+    // A kind asked for that was not searched: why, and no "no record" for it. Only the request limit is worth a retry.
+    const stopped = NAME_LOOKUP_KINDS.filter((k) => errors[k.kind] && ofKind(k)).map((k) => k.kind);
+    const list = (ks) => (ks.length > 1 ? ks.slice(0, -1).join(", ") + " and " + ks[ks.length - 1] : ks[0]);
+    const lim = stopped.filter((kd) => limitKinds.has(kd)), perm = stopped.filter((kd) => !limitKinds.has(kd) && DS_PERMISSION.test(errors[kd]));
+    const other = stopped.filter((kd) => !lim.includes(kd) && !perm.includes(kd));
+    const why = [lim.length ? `the site's request limit stopped it before ${list(lim)} ${lim.length > 1 ? "were" : "was"} searched (try again in a minute)` : "",
+      perm.length ? `this API key may not read ${list(perm)}` : "", other.length ? `the site did not answer for ${list(other)}` : ""].filter(Boolean);
+    if (stopped.length) out.message = `The search was not finished: ${why.join("; ")}. Never say there is no record of that name.` + (looked.length ? " " + out.message : "");
   } else if (kinds.length > 1) {
     out.message = `"${raw}" names a ${kinds.join(" and a ")}: ask the user which one.`;
   }
