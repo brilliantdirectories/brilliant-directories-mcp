@@ -564,9 +564,9 @@ Flag this as a BD platform gap when reporting the 403 to the site admin.
 **Pagination (all `list*` / `search*` endpoints).**
 
 - `limit` = records per page, default 25, server-capped at 100. Values >100 silently clamped.
-- `page` = opaque base64 cursor from previous response's `next_page` (format `base64_encode("{n}*_*{limit}")`). Pass back verbatim; **never decode or construct**. Numeric `page=2` decodes to garbage and server silently resets to page 1 -> you loop page 1 forever.
+- `page` = opaque base64 cursor from previous response's `next_page` (format `base64_encode("{n}*_*{limit}")`). Pass back verbatim; **never decode or construct**. For the first page send no `page`. A plain page number works too, with the same `limit` on every page.
 - `per_page` is silently ignored.
-- When `page` is sent, `limit` is IGNORED (size is baked into the token). To change page size, start over with `limit=N` and no `page`.
+- When `page` is a cursor, `limit` is IGNORED (size is baked into the token). To change page size, start over with `limit=N` and no `page`.
 
 ### Rule: Lean read responses
 
@@ -657,7 +657,7 @@ Other endpoints (leads, tags, menus, etc.) return full rows - budget context wit
 **Sequential-page recipe:**
 
 1. `listX limit=10` -> 10 rows + `next_page`.
-2. `listX page=<token>` (no `limit`) -> next 10 + new token.
+2. `listX limit=10 page=<token>` -> next 10 + new token.
 3. Repeat.
 4. Stop at `current_page >= total_pages`.
 

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.816] - 2026-12-25
+
+### Fixed
+
+- `list*` tools: a plain page number (`page: 1`, `page: 2`) returns that page. It used to return 0 rows with status success, as if the site had no records. A page that cannot be read, or that has no rows, says to use `next_page`.
+
 ## [6.59.815] - 2026-12-25
 
 ### Fixed

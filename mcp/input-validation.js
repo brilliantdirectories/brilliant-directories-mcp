@@ -88,4 +88,34 @@ function strictParams(z, toolName, shape) {
   return z.strictObject(shape, { error: (iss) => (iss.code === "unrecognized_keys" ? msg : undefined) });
 }
 
-module.exports = { MAX_ARRAY_ITEMS, coerceNumericString, jsonSchemaToZodShape, acceptsUnknownParams, strictParams };
+// `page` of a list* call. The API takes only its own cursor (next_page), base64 of "{page}*_*{limit}", and answers a plain
+// page number like an empty table. So page 0 or 1 is no page, and a higher number becomes the cursor. The tools below
+// page by plain numbers themselves: their number is passed on, and a cursor there would always answer page 1. A caller for
+// which they take the cursor too passes cursorOnly; listWidgets default_only=1 keeps the number even then.
+// Returns { page } (undefined: send none) or { error }. `numbered` is the page number asked for, when it is above 1.
+const NUMBER_PAGED_LISTS = new Set(["listWidgets", "listForms", "listFormFields", "listSidebars", "listMenus", "listMenuItems"]);
+function resolveListPage(tool, args, cursorOnly) {
+  const { page, limit } = args;
+  if (page === undefined || page === null || page === "") return { page };
+  const text = String(page).trim();
+  if (/^\d{1,9}$/.test(text)) {
+    const n = Number(text);
+    if (n < 2) return { page: undefined };
+    const byNumber = !cursorOnly || (tool === "listWidgets" && String(args.default_only).trim() === "1");
+    if (byNumber && NUMBER_PAGED_LISTS.has(tool)) return { page: String(n), numbered: n };
+    const size = Number(limit);
+    return { page: btoa(`${n}*_*${Number.isInteger(size) && size > 0 ? Math.min(size, 100) : 25}`), numbered: n };
+  }
+  let cursor = "";
+  try { cursor = atob(text); } catch {}
+  if (/^\d+\*_\*\d+$/.test(cursor)) return { page };
+  return { error: "page is not a next_page value or a page number. Call again without page for the first rows, then send each response's next_page unchanged." };
+}
+// The error for a page number the API answered with no rows ("<table> not found", or an empty success), else null.
+function emptyPageError(numbered, body) {
+  if (!numbered || !body || typeof body !== "object" || body.next_page) return null;
+  const none = body.status === "success" ? Array.isArray(body.message) && !body.message.length : / not found$/.test(String(body.message));
+  return !none ? null : `No rows on page ${numbered}: the list has fewer pages, or nothing matches. This does not mean the list is empty. Call again without page for the first rows and the total, then send each response's next_page unchanged.`;
+}
+
+module.exports = { MAX_ARRAY_ITEMS, coerceNumericString, jsonSchemaToZodShape, acceptsUnknownParams, strictParams, resolveListPage, emptyPageError };

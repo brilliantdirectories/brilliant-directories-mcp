@@ -114,7 +114,7 @@ const {
 } = require("@modelcontextprotocol/sdk/types.js");
 const { getParseErrorMessage } = require("@modelcontextprotocol/sdk/server/zod-compat.js");
 const { z } = require("zod");
-const { jsonSchemaToZodShape, acceptsUnknownParams, strictParams } = require("./input-validation.js");
+const { jsonSchemaToZodShape, acceptsUnknownParams, strictParams, resolveListPage, emptyPageError } = require("./input-validation.js");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -12186,6 +12186,17 @@ async function main() {
         }
       }
 
+      // A plain page number is not the API's cursor (see resolveListPage). After the limit caps, whose size goes into the cursor.
+      let _pageNumber;
+      if (name.startsWith("list") && args && args.page !== undefined) {
+        const resolved = resolveListPage(name, args, false);
+        if (resolved.error) {
+          return { content: [{ type: "text", text: JSON.stringify({ status: "error", code: -32602, message: resolved.error }) }] };
+        }
+        _pageNumber = resolved.numbered;
+        if (resolved.page === undefined) delete args.page;
+        else args.page = resolved.page;
+      }
       // searchUsers — force structured-array output. BD's default is an HTML
       // markup blob agents can't parse; force `array` so the wrapper always
       // gets records. Spec already removed the html option from the input
@@ -13242,6 +13253,11 @@ async function main() {
             result.body._eav_partial_write_warning = `${failed.length} EAV field(s) did not persist: ${failed.map((r) => r.key).join(", ")}. Retry these via updateWebPage with the same values, or check eav_results[] for per-field http status.`;
           }
         }
+      }
+
+      const emptyPage = emptyPageError(_pageNumber, result.body);
+      if (emptyPage) {
+        return { content: [{ type: "text", text: JSON.stringify({ status: "error", code: -32602, message: emptyPage }) }] };
       }
 
       // Rewrite BD's misleading "<table> not found" 404s class-wide. BD
