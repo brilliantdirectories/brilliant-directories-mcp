@@ -3060,6 +3060,14 @@ function dsfEditLine(hits) {
   return say.join("; ");
 }
 
+// hero.background: whether phones have a photo to show in place of a background video (custom_77 on and an image), so the recipe's phone choice is read from the site, not worked out.
+const DSF_PHONES_PHOTO = "This hero has a photo for phones: a background video gets data-from=\"769\" with data-src, unless the user asks for it on phones or it already plays there.";
+const DSF_PHONES_NONE = "This hero has no photo for phones: a background video plays on phones too (no data-from, src=).";
+function dsfPhonePhoto(b, out, values) {
+  if (b.id !== "hero.background") return;
+  const v = (k) => String(values && values[k] != null ? values[k] : "").trim();
+  out.phones = v("custom_77") !== "0" && (v("mobile_custom_76") || v("custom_76")) ? DSF_PHONES_PHOTO : DSF_PHONES_NONE;
+}
 // Slideshow notes from the add-on status the site reports (absent = unknown: the map's own wording stays).
 function dsfSlideNotes(b, out, addons) {
   const on = addons ? addons.homepage_background_slideshow : undefined;
@@ -4192,6 +4200,7 @@ function dsBlock(ds, b, got) {
   if (dup.length) out.duplicate_names = dup;
   dsAddons(out, notes, got.addons);
   dsfSlideNotes(b, out, got.addons);
+  dsfPhonePhoto(b, out, got.values);
   return out;
 }
 

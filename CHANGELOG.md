@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.815] - 2026-12-25
+
+### Fixed
+
+- Homepage hero background video, any kind: computers and tablets play it, and phones show the hero's current photo, so the page opens fast. The video plays on phones too when asked, when there is no photo for phones, or when it already did.
+
 ## [6.59.814] - 2026-12-25
 
 ### Fixed
