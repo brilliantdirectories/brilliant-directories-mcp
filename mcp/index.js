@@ -3991,7 +3991,8 @@ const WC_COPIED = "A new site widget that starts as a copy of that widget's code
 async function widgetCopyOf(config, args) {
   const src = String(args.copy_of).trim();
   const name = typeof args.widget_name === "string" ? args.widget_name.trim() : "";
-  if (!src || !name || name.toLowerCase() === src.toLowerCase()) return { problems: ["copy_of needs the widget_name of the widget to copy, and a different widget_name for the new widget."] };
+  if (src && name && name.toLowerCase() === src.toLowerCase()) return { problems: [`To change ${src} itself (this site's own copy of it, made from BD's widget when the site has none yet), send the same fields with updateWidget {widget_name: "${src}", customize: true}. copy_of with a different widget_name makes a separate new widget.`] };
+  if (!src || !name) return { problems: ["copy_of needs the widget_name of the widget to copy, and a different widget_name for the new widget."] };
   if (src.toLowerCase() === WC_CAS.toLowerCase()) return { problems: [WC_CAS_SAY] };
   if (Array.isArray(args.replace)) for (const f of DSF_REPLACE_FIELDS) if (Object.prototype.hasOwnProperty.call(args, f) && args.replace.some((e) => e && e.field === f)) return { problems: [`${f}: send the whole field or replace entries for it, not both.`] };
   let r = null;
@@ -7204,8 +7205,9 @@ const MENU_ITEM_ALWAYS_KEEP = [
 const MENU_ITEM_READ_TOOLS = new Set(["listMenuItems", "getMenuItem"]);
 
 // single=true for getMenuItem: the caller named the record, so it is returned with or
-// without a link.
-function applyMenuItemLean(body, includeFlags, single) {
+// without a link. A list also gets no_link (count and names of this page's rows with no link,
+// shown or not) and a note when no menu_id filter was sent (args = the call's arguments).
+function applyMenuItemLean(body, includeFlags, single, args) {
   if (!body || body.status !== "success") return body;
   const include = {
     extras: !!includeFlags.include_extras,
@@ -7225,6 +7227,7 @@ function applyMenuItemLean(body, includeFlags, single) {
   };
   if (Array.isArray(body.message)) {
     const before = body.message.length;
+    const noLink = body.message.filter((r) => r && typeof r === "object" && !hasLink(r)).map((r) => r.menu_name);
     let filtered = body.message;
     if (!include.emptyLinks) filtered = filtered.filter(hasLink);
     body.message = filtered.map(shapeRow);
@@ -7233,6 +7236,9 @@ function applyMenuItemLean(body, includeFlags, single) {
       const t = Number(body.total);
       if (Number.isFinite(t)) body.total = String(Math.max(0, t - removed));
     }
+    body.no_link = { count: noLink.length, names: noLink };
+    if (body.next_page) body.no_link.note = "This page only: read every page for the whole menu.";
+    if (![].concat(args && args.property != null ? args.property : []).some((p) => /\bmenu_id\b/i.test(String(p)))) body.note = "Items of every menu on the site, not one menu. For one menu, filter property=menu_id.";
   } else if (body.message && typeof body.message === "object") {
     body.message = shapeRow(body.message);
   }
@@ -13320,7 +13326,7 @@ async function main() {
         else if (isFormReadTool) result.body = applyFormLean(result.body, includeFlags);
         else if (isFormFieldReadTool) result.body = applyFormFieldLean(result.body, includeFlags);
         else if (isMenuReadTool) result.body = applyMenuLean(result.body, includeFlags);
-        else if (isMenuItemReadTool) result.body = applyMenuItemLean(result.body, includeFlags, name === "getMenuItem");
+        else if (isMenuItemReadTool) result.body = applyMenuItemLean(result.body, includeFlags, name === "getMenuItem", args);
         else if (isPhotoReadTool) result.body = applyPhotoLean(result.body, includeFlags);
         else if (name === "getSiteInfo") result.body = alignSiteInfoScheme(applySiteInfoNow(result.body), config.apiUrl);
         else if (WRITE_KEEP_SETS[name]) result.body = applyWriteLean(name, result.body, Object.keys(bodyParams || {}).concat(Object.keys(eavQueued || {})));

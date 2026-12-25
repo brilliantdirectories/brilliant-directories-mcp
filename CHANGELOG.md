@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.814] - 2026-12-25
+
+### Fixed
+
+- `listMenuItems` names the items with no link on each page (`no_link`), and says when a list covers every menu rather than one.
+- `createWidget` with `copy_of` set to its own `widget_name` names the call that changes that widget instead: `updateWidget` with `customize: true`.
+
 ## [6.59.813] - 2026-12-25
 
 ### Fixed
