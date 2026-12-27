@@ -8811,6 +8811,12 @@ const SIDEBAR_COPY_COLUMNS = ["desc", "active", "separator", "css", "script", "s
 
 // The site's own placements in these sidebars, in display order. Master rows (is_default, rel_id null) are left out.
 // Returns { bySidebar: {id: [rows]} } or { error }.
+// A cross-site (super) key, as Butler's: BD lists only the site's own sidebars for it, never the defaults, so the default-row
+// check above is always false for it. Its own sidebars' placements are still listed: they are read for it without that check.
+function _sidebarSuperKey(config) {
+  return /^super_/.test(String(config.apiKey || ""));
+}
+
 async function _sidebarPlacements(config, ids) {
   const q = ids.length === 1
     ? { property: ["data_id"], property_value: [String(ids[0])], property_operator: ["="], limit: 100 }
@@ -8834,6 +8840,39 @@ function _sidebarWidgetNames(rows) {
   return rows.filter((r) => String(r.active) === "1" && r.widget_id).map((r) => String(r.widget_id));
 }
 
+// The placements after a call, top to bottom, and the ones that come off. Each listed widget takes a row it already has (an
+// active one first) or a new one. An inactive row nobody named stays, hidden, where it was: right after the shown widget that
+// came before it. Off: an active row the list leaves out, and an inactive row named in remove.
+function _sidebarPlan(rows, widgets, remove) {
+  const on = (r) => String(r.active) === "1";
+  const taken = new Set();
+  const slotOf = new Map();
+  const slots = widgets.map((w, i) => {
+    const row = rows.find((r) => on(r) && String(r.widget_id) === w && !taken.has(r.rel_id)) || rows.find((r) => !on(r) && String(r.widget_id) === w && !taken.has(r.rel_id)) || null;
+    if (row) { taken.add(row.rel_id); slotOf.set(row.rel_id, i); }
+    return { row, widget: w, active: true };
+  });
+  const drop = [];
+  const hiddenRemoved = [];
+  const after = widgets.map(() => []);
+  const lead = [];
+  let last = -1;
+  for (const r of rows) {
+    if (taken.has(r.rel_id)) { last = slotOf.get(r.rel_id); continue; }
+    if (on(r)) { drop.push(r); continue; }
+    if (remove.includes(String(r.widget_id))) { drop.push(r); hiddenRemoved.push(String(r.widget_id)); continue; }
+    (last < 0 ? lead : after[last]).push({ row: r, widget: String(r.widget_id), active: false });
+  }
+  const order = lead.slice();
+  slots.forEach((s, i) => { order.push(s); for (const h of after[i]) order.push(h); });
+  return { order, drop, hiddenRemoved };
+}
+
+// The placements as one string, to see whether another save changed them since they were read.
+function _sidebarRowsKey(rows) {
+  return rows.map((r) => [r.rel_id, r.widget_id, r.display_order, r.active].join(":")).sort().join("|");
+}
+
 // Synthetic tool: setSidebarWidgets — makes a site sidebar's placements exactly the given widgets, in order.
 async function setSidebarWidgets(config, args) {
   const fail = (message) => ({ status: "error", message: "Nothing was written. " + message });
@@ -8842,21 +8881,25 @@ async function setSidebarWidgets(config, args) {
   const widgets = Array.isArray(args.widgets) ? args.widgets.map((w) => (typeof w === "string" ? w.trim() : "")) : null;
   if (!widgets || widgets.length < 1 || widgets.length > 20) return fail("widgets takes 1 to 20 widget names, top to bottom.");
   if (widgets.some((w) => !w)) return fail("Each entry of widgets is a widget_name string.");
+  const sup = _sidebarSuperKey(config);
+  const remove = sup && Array.isArray(args.remove) ? args.remove.map((w) => (typeof w === "string" ? w.trim() : "")).filter((w) => w) : [];
   const dup = widgets.filter((w, i) => widgets.indexOf(w) !== i);
-  if (dup.length) return fail(`A widget is listed twice: ${Array.from(new Set(dup)).join(", ")}.`);
+  if (dup.length && !sup) return fail(`A widget is listed twice: ${Array.from(new Set(dup)).join(", ")}.`);
 
   const list = await _sidebarList(config);
   if (list.error) return fail(list.error + ". Send the same call again.");
   let sidebar = list.own.find((r) => r.name === name) || list.own.find((r) => String(r.name).toLowerCase() === name.toLowerCase()) || null;
   const create = !sidebar;
   const master = create ? (list.masterRows[name.toLowerCase()] || null) : null;
+  if (create && list.masters.has(name.toLowerCase()) && !master && sup) return fail(`"${name}" is a built-in sidebar of the platform: this key cannot read its widgets, so it cannot be changed or copied here. What works: in the admin, Sidebar Manager, open "${name}", make the change there and save; that saves this site's own copy, which shows everywhere the built-in one did, and its widgets can then be changed here.`);
   if (create && list.masters.has(name.toLowerCase()) && !master) return fail(`"${name}" is a default sidebar this API does not list for this site.`);
   if (master && args.create !== true) return fail(`"${name}" is a default sidebar. A default is never changed: send create: true to make this site's own copy of it, with the same name, holding these widgets. The copy replaces the master on this site.`);
   if (create && !master) {
     if (args.create !== true) return fail(`"${name}" is not a sidebar of this site. Send create: true to create it.`);
     if (!SIDEBAR_NAME_RE.test(name) || name.length > 100) return fail("A sidebar name takes letters, digits, spaces and - @ & _ only, up to 100 characters.");
   }
-  if ((!create || master) && !(await _siteListsSidebarWidgets(config, Object.values(list.masterRows)))) return fail(`This site's BD API does not list sidebar widgets, so setSidebarWidgets only creates new sidebars on this site. "${name}" was not changed.`);
+  if (create && dup.length) return fail(`A widget is listed twice: ${Array.from(new Set(dup)).join(", ")}.`);
+  if ((!create || master) && !(sup && !create) && !(await _siteListsSidebarWidgets(config, Object.values(list.masterRows)))) return fail(`This site's BD API does not list sidebar widgets, so setSidebarWidgets only creates new sidebars on this site. "${name}" was not changed.`);
 
   const checks = await Promise.all(widgets.map((w) => _widgetNameExists(config.domain, config.apiKey, w)));
   if (checks.some((c) => c === null)) return fail("Could not check the widget names (BD did not answer). Send the same call again.");
@@ -8890,26 +8933,45 @@ async function setSidebarWidgets(config, args) {
     const read = await _sidebarPlacements(config, [sidebar.sidebar_id]);
     if (read.error) return fail(read.error + ". Send the same call again.");
     rows = read.bySidebar[String(sidebar.sidebar_id)];
+    if (sup) {
+      // Only on a whole read, and nothing comes off that the call did not name in remove.
+      if (!read.complete) return fail(`Could not read all of the widgets of "${sidebar.name}", so it was not changed.`);
+      const had = _sidebarWidgetNames(rows);
+      const left = had.slice();
+      for (const w of widgets) { const i = left.indexOf(w); if (i >= 0) left.splice(i, 1); }
+      const over = Array.from(new Set(widgets.filter((w) => widgets.filter((x) => x === w).length > Math.max(1, had.filter((x) => x === w).length))));
+      if (over.length) return fail(`A widget is listed more times than the sidebar shows it: ${over.join(", ")}.`);
+      const unnamed = Array.from(new Set(left.filter((w) => !remove.includes(w))));
+      if (unnamed.length) return fail(`This would take ${unnamed.join(", ")} off "${sidebar.name}", and the call did not name ${unnamed.length > 1 ? "them" : "it"} in remove. Send every widget the sidebar keeps in widgets, in the new order; a widget the user asked to take off goes in remove. Its widgets now, top to bottom: ${had.join(", ")}.`);
+      const hidden = rows.filter((r) => String(r.active) !== "1").map((r) => String(r.widget_id));
+      const extra = remove.filter((w) => !left.includes(w) && !(hidden.includes(w) && !widgets.includes(w)));
+      if (extra.length) return fail(`remove names ${extra.join(", ")}, which ${extra.length > 1 ? "stay" : "stays"} in widgets or ${extra.length > 1 ? "are" : "is"} not in the sidebar. Its widgets now, top to bottom: ${had.join(", ")}.`);
+    }
   }
   const id = String(sidebar.sidebar_id);
   const before = _sidebarWidgetNames(rows);
 
-  const failed = [];
-  const keep = new Set();
-  for (let i = 0; i < widgets.length; i++) {
-    const row = rows.find((r) => String(r.widget_id) === widgets[i] && !keep.has(r.rel_id));
-    if (row) {
-      keep.add(row.rel_id);
-      if (Number(row.display_order) === i + 1 && String(row.active) === "1") continue;
-      const b = _sbBody(await makeRequest(config, "PUT", "/api/v2/data_widgets_rel/update", null, { rel_id: row.rel_id, display_order: i + 1, active: 1 }));
-      if (!b || b.status !== "success") failed.push(`move ${widgets[i]}`);
-    } else {
-      const b = _sbBody(await makeRequest(config, "POST", "/api/v2/data_widgets_rel/create", null, { widget_id: widgets[i], data_id: id, sidebar_id: id, active: 1, display_order: i + 1 }));
-      if (!b || b.status !== "success") failed.push(`add ${widgets[i]}`);
-    }
+  // Read again right before writing: another save since the first read means nothing is written (two saves at once would
+  // otherwise leave a widget twice at one place). No lock: the window is the time from this read to the writes.
+  if (!create) {
+    const again = await _sidebarPlacements(config, [id]);
+    if (again.error || _sidebarRowsKey((again.bySidebar)[id]) !== _sidebarRowsKey(rows)) return fail(`The widgets of "${sidebar.name}" changed while this call ran, so it was not changed. Read the sidebar again and send the call again.`);
   }
-  for (const r of rows) {
-    if (keep.has(r.rel_id)) continue;
+
+  const failed = [];
+  const plan = _sidebarPlan(rows, widgets, remove);
+  for (let i = 0; i < plan.order.length; i++) {
+    const p = plan.order[i];
+    if (!p.row) {
+      const b = _sbBody(await makeRequest(config, "POST", "/api/v2/data_widgets_rel/create", null, { widget_id: p.widget, data_id: id, sidebar_id: id, active: 1, display_order: i + 1 }));
+      if (!b || b.status !== "success") failed.push(`add ${p.widget}`);
+      continue;
+    }
+    if (Number(p.row.display_order) === i + 1 && (!p.active || String(p.row.active) === "1")) continue;
+    const b = _sbBody(await makeRequest(config, "PUT", "/api/v2/data_widgets_rel/update", null, p.active ? { rel_id: p.row.rel_id, display_order: i + 1, active: 1 } : { rel_id: p.row.rel_id, display_order: i + 1 }));
+    if (!b || b.status !== "success") failed.push(`move ${p.widget}`);
+  }
+  for (const r of plan.drop) {
     const b = _sbBody(await makeRequest(config, "DELETE", "/api/v2/data_widgets_rel/delete", null, { rel_id: r.rel_id }));
     if (!b || b.status !== "success") failed.push(`remove ${r.widget_id}`);
   }
@@ -8923,6 +8985,7 @@ async function setSidebarWidgets(config, args) {
     cache_refresh: refresh.scheduled ? "scheduled" : refresh.ok ? "done" : `failed: ${refresh.message}. Call refreshSiteCache with scope sidebars.`,
   };
   if (failed.length) out.failed = failed;
+  if (plan.hiddenRemoved.length) out.hidden_removed = `Already hidden in this sidebar (inactive), now removed: ${plan.hiddenRemoved.join(", ")}.`;
   if (after.error) out.message = "The widgets were written but could not be read back.";
   if (before.length) out.undo = { name: sidebar.name, widgets: before };
   return out;
@@ -13317,7 +13380,7 @@ async function main() {
       }
 
       // Each sidebar's widgets: the site's own by sidebar_id, a master default by its default_sidebar_id.
-      if ((name === "getSidebar" || name === "listSidebars") && result.body && result.body.status === "success" && Array.isArray(result.body.message) && await _siteListsSidebarWidgets(config, result.body.message)) {
+      if ((name === "getSidebar" || name === "listSidebars") && result.body && result.body.status === "success" && Array.isArray(result.body.message) && (_sidebarSuperKey(config) || await _siteListsSidebarWidgets(config, result.body.message))) {
         const own = result.body.message.filter((r) => r && r.sidebar_id !== null && r.sidebar_id !== undefined && r.sidebar_id !== "" && r.is_default !== true);
         if (own.length && own.length <= 50) {
           const read = await _sidebarPlacements(config, own.map((r) => String(r.sidebar_id)));

@@ -57,6 +57,11 @@ jobs:
           fi
           echo "Version match: $PKG_VERSION"
 
+      # No next release while the last one has no green check: the version npm serves now must have its after-release check
+      # (validation-parity.mjs, mismatches=0) recorded in release-checks.json. scripts/release-gate.cjs says how to record it.
+      - name: Release gate (the last release has a green check)
+        run: node scripts/release-gate.cjs check npm --version "${{ steps.version.outputs.VERSION }}"
+
       - name: Publish to npm (idempotent — skip if version already published)
         working-directory: mcp
         run: |

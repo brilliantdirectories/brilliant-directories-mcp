@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.819] - 2026-12-27
+
+### Added
+
+- Release gate: a release does not publish while the previous one has no recorded green after-release check (`scripts/release-gate.cjs`, `release-checks.json`, run by `release.yml` before `npm publish`). Test: `node scripts/release-gate.test.cjs`.
+
+### Changed
+
+- `setSidebarWidgets`, `getSidebar`, `listSidebars` with a cross-site (`super_`) key, as Butler's: BD lists only the site's own sidebars for such a key, never the defaults, so the check for sidebar widgets always failed and every change to an existing sidebar was refused ("This site's BD API does not list sidebar widgets"). Its own sidebars now show their `widgets` and can be changed, only when the read of their placements is whole; a widget comes off only when the call names it in the new `remove`, so a widget nobody named is never dropped; a widget the sidebar shows twice can stay twice. A built-in sidebar such a key cannot see is refused with what works instead (Sidebar Manager makes the site's own copy). A site's own key is otherwise unchanged. (npm and Worker)
+- `setSidebarWidgets`: widgets hidden in a sidebar are kept when the sidebar is reordered.
+
 ## [6.59.818] - 2026-12-25
 
 ### Fixed

@@ -9854,6 +9854,13 @@
                   "create": {
                     "type": "boolean",
                     "description": "true creates the site sidebar with this name when the site has none: a new sidebar (letters, digits, spaces and - @ & _ only) or the site's copy of the default of that name."
+                  },
+                  "remove": {
+                    "type": "array",
+                    "description": "Widget names (widget_name) this call takes out of the sidebar, as the user asked. With a cross-site key a widget comes off only when it is named here, and every other widget of the sidebar must be in widgets; with a site's own key, widgets not in widgets come off either way.",
+                    "items": {
+                      "type": "string"
+                    }
                   }
                 },
                 "required": [
