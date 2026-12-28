@@ -5493,6 +5493,52 @@ async function udsWidgetCss(config, changed) {
   return kept.length ? kept : null;
 }
 
+// The block of the map a field belongs to.
+function udsBlockOf(ds, f) {
+  return ds.m.blocks.find((b) => b.fields.includes(f));
+}
+
+// Settings whose map entry has fb = name: while one of them is filled, the page uses it, not name, for that part.
+function udsStandIns(ds, name) {
+  const out = [];
+  for (const [n, x] of ds.idx) if (x.f.fb === name && !n.includes("{")) out.push(n);
+  return out;
+}
+
+// A changed setting that a filled stand-in still beats on the page: named on the change and in one note, built
+// from the map's labels. No note when the call sends the stand-in too (changed or not), when it is empty, when it
+// already holds the new value, or when it is not on the page (its rule or its block's is false). "Empty follows" is
+// offered only where the stand-in accepts an empty value.
+async function udsOverriddenBy(config, ds, idx, plan, R, addons, lists, sent, dry) {
+  const by = new Map();
+  const notes = [];
+  const inCall = sent || new Set(plan.map((e) => e.name));
+  // One colour in any form (#090909, rgb(9, 9, 9), other spacing) is one value.
+  const norm = (f, v) => String(dsColourShown(f, v)).replace(/\s+/g, "").toLowerCase();
+  // Map labels as they are; a stored or sent value without tags, escaped and capped like every value an answer shows.
+  const word = (z, val) => { const now = val === "" ? "" : udsNow(z, val); return val === "" ? "empty" : now ? `"${now}"` : udsShow(String(val).replace(/<[^>]*>?/g, "")); };
+  for (const e of plan) {
+    const x = idx.get(e.name);
+    if (!x || e.gen || e.value === null) continue;
+    for (const y of udsStandIns(ds, e.name)) {
+      const yx = idx.get(y);
+      const v = R[y];
+      if (!yx || inCall.has(y) || v === undefined || v === null || v === "" || norm(x.f, e.value) === norm(yx.f, v)) continue;
+      // A stand-in that is not on the page beats nothing: its own rule, or its block's, is false.
+      const rv = udsRuleValues(ds, yx, R);
+      const b = udsBlockOf(ds, yx.f);
+      if (dsEvaluate(ds, yx.f.used, rv) === false || (b && dsEvaluate(ds, b.show, rv) === false)) continue;
+      // A homepage section's own label ("Background Color") says nothing without the section's title.
+      const label = b && /^section\./.test(b.id) && !yx.label.includes(b.title) ? `${b.title} ${yx.label}` : yx.label;
+      const emptyOk = (await udsCheck(config, ds, idx, { name: y, value: "" }, R, addons, lists)) === null;
+      if (!by.has(e.name)) by.set(e.name, []);
+      by.get(e.name).push({ name: y, label, value: v });
+      notes.push(`${x.label} ${dry ? "would be" : "is now"} ${word(x, e.value)}, but ${label} (\`${y}\`) holds ${word(yx, v)}, and while it is filled the page uses it instead of ${x.label} for that part, so that part ${dry ? "would not change" : "did not change"}. Set \`${y}\` as well only when the owner meant that part too${emptyOk ? `; empty makes it follow ${x.label}` : ""}.`);
+    }
+  }
+  return { by, notes };
+}
+
 async function udsResult(config, idx, status, changedIn, unchanged, notes, extra) {
   const changed = changedIn.map((c) => {
     const x = idx.get(c.name);
@@ -5503,6 +5549,8 @@ async function udsResult(config, idx, status, changedIn, unchanged, notes, extra
     // Never saved before: what visitors saw until now, so a first save of the same state is not told as a change.
     const sees = x && !c.deleted && (c.before === null || c.before === undefined || c.before === "") ? dsShowHide(x.f, x.opts) : null;
     if (sees) out.was = `${sees.empty} by default`;
+    const by = extra && extra._over ? extra._over.get(c.name) : undefined;
+    if (by && !c.deleted) out.overridden_by = by;
     return out;
   });
   // home_rows: the per-row settings it rewrites stay out of `changed` (the rows view says it in section terms) but stay in the undo.
@@ -5708,6 +5756,14 @@ async function updateDesignSettings(config, args) {
     if (!x) continue;
     want.add(e.name);
     udsClauseNames(ds, x.f.used, x.N, want);
+    for (const y of udsStandIns(ds, e.name)) {
+      want.add(y);
+      const yx = idx.get(y);
+      if (!yx) continue;
+      udsClauseNames(ds, yx.f.used, yx.N, want);
+      const b = udsBlockOf(ds, yx.f);
+      if (b) udsClauseNames(ds, b.show, null, want);
+    }
   }
   if (entries.some((e) => e.name === "custom_32" || e.name === "search_box_padding")) for (const n of ["custom_32", "custom_26", "search_box_padding"].concat(UDS_HERO_TEXT)) want.add(n);
   const c = await udsContext(config, Array.from(want));
@@ -5784,6 +5840,9 @@ async function updateDesignSettings(config, args) {
     if (idle) notes.push(`${x.label} has no visible effect while ${x.N ? idle.split("{N}").join(x.N) : idle}.`);
   }
   for (const n of udsAdvice(ds, idx, plan, R, c.addons)) notes.push(n);
+  const over = await udsOverriddenBy(config, ds, idx, plan, R, c.addons, lists, new Set(entries.map((e) => e.name)), !!input.dry_run);
+  for (const n of over.notes) notes.push(n);
+  if (over.by.size) Object.defineProperty(extra, "_over", { value: over.by, enumerable: false });
   if (input.dry_run) {
     return udsResult(config, idx, "dry_run", plan.map((e) => ({ name: e.name, before: has(e.name) ? cur[e.name] : null, after: e.value, created: !has(e.name) })), unchanged, notes, extra);
   }

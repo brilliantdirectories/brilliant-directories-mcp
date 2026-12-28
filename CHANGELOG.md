@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.824] - 2026-12-28
+
+### Added
+
+- `updateDesignSettings`: a changed setting that another filled setting still beats on the page now says so. The change carries `overridden_by` (name, label, value) and the answer has one note per such setting, built from the map's labels, naming the setting to set as well when the owner meant that part too; "empty makes it follow" only where that setting accepts an empty value. No note when the other setting is empty, already holds the new value (one colour in any form is one value), is sent in the same call (changed or not), or is not on the page (its own rule or its block's is false: the slider in no homepage row, a Blank hero). Stored values in the note carry no tags and are escaped and capped at 60 characters; a dry run says what would happen; the slider's colours carry the slider's title. Example: Content Alignment (`custom_25`) to left while Main Title Text (H1): Align still holds center.
+- Design settings map: `fb` names the setting a field stands in for on the page (`main_title_align` and `sub_title_align` for `custom_25`, the blog slider colours for `custom_16` and `custom_17`). Map rev 2026-12-28.1.
+- Instructions, Rule: Homepage: set an `overridden_by` setting as well only when the owner's words cover that part; otherwise say which part kept its own value.
+
 ## [6.59.823] - 2026-12-28
 
 ### Fixed
