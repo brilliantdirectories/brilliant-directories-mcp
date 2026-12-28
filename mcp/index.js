@@ -3254,7 +3254,7 @@ function dsfReplacePlan(row, list, fields = DSF_REPLACE_FIELDS, sent) {
       const near = dsfNearest(t0, e.find);
       return problems.push(near.length
         ? `${at}: not found in ${e.field}. Its closest text, exact: ${near.map((t) => JSON.stringify(t)).join(" and ")}. A find copied from that text is found.`
-        : `${at}: not found in ${e.field}: read the field or call getDesignSettings find.`);
+        : `${at}: not found in ${e.field}: read the field${/^(widget|website)_/.test(e.field) ? " or call getDesignSettings find" : ""}.`);
     }
     if (e.nth !== undefined && n < e.nth) return problems.push(`${at}: nth is ${e.nth} but find occurs ${n} ${n === 1 ? "time" : "times"} in ${e.field}.`);
     if (n > 1 && !e.all && e.nth === undefined) return problems.push(`${at}: found ${n} times in ${e.field}: add nth (1..${n}) for one, or all:true for every one.`);
@@ -3318,32 +3318,124 @@ function dsfReplacePlan(row, list, fields = DSF_REPLACE_FIELDS, sent) {
   return { fields: cur, replaced, undo };
 }
 
-// updateWebPage `replace`: each touched code field is sent whole with the substitutions applied, so every updateWebPage
-// guard and sanitiser runs exactly as if the caller had sent it. An entry with no field is for the one field that holds
-// its find; content when none or several do.
-const WP_REPLACE_FIELDS = ["content", "content_css", "content_head", "content_footer_html"];
-async function webPageReplacePrepare(config, args) {
-  const id = args.seo_id;
-  if (id === undefined || id === null || !/^\d+$/.test(String(id))) return { problems: ["replace needs seo_id."] };
+// `replace` on updateWebPage, updateSingleImagePost and updateMultiImagePost: each touched field is sent whole with the
+// substitutions applied, so every guard and sanitiser of the tool runs exactly as if the caller had sent it. An entry with no
+// field is for the one field that holds its find; the first one (the body) when none or several do. Empty is not sent: an empty
+// list leaves the call as it came, and in an entry an empty field, nth 0 or all false is dropped.
+const REPLACE_ON = {
+  updateWebPage: { key: "seo_id", path: "list_seo", what: "WebPage", fields: ["content", "content_css", "content_head", "content_footer_html"] },
+  updateSingleImagePost: { key: "post_id", path: "data_posts", what: "Post", fields: ["post_content"] },
+  updateMultiImagePost: { key: "group_id", path: "users_portfolio_groups", what: "Post", fields: ["group_desc"] },
+};
+async function bodyReplacePrepare(config, tool, args) {
+  const on = REPLACE_ON[tool];
+  if (args.replace === null || args.replace === "" || (Array.isArray(args.replace) && !args.replace.length)) { delete args.replace; return null; }
+  const id = args[on.key];
+  if (id === undefined || id === null || !/^\d+$/.test(String(id))) return { problems: [`replace needs ${on.key}.`] };
   if (!Array.isArray(args.replace)) return { problems: ["replace takes 1 to 20 entries: [{field, find, with, nth?, all?}]."] };
   let r = null;
-  try { r = await makeRequest(config, "GET", `/api/v2/list_seo/get/${id}`, null, null); } catch { r = null; }
+  try { r = await makeRequest(config, "GET", `/api/v2/${on.path}/get/${id}`, null, null); } catch { r = null; }
   const row = r && r.status === 200 && r.body && r.body.status === "success" ? (Array.isArray(r.body.message) ? r.body.message[0] : r.body.message) : null;
-  if (!row || typeof row !== "object" || !row.seo_id) return { problems: [`WebPage ${id} could not be read; replace needs the stored code.`] };
+  if (!row || typeof row !== "object" || !row[on.key]) return { problems: [`${on.what} ${id} could not be read; replace needs the stored code.`] };
   const text = (f) => String(row[f] === null || row[f] === undefined ? "" : row[f]);
-  const list = args.replace.map((e) => {
-    if (!e || typeof e !== "object" || Array.isArray(e) || e.field !== undefined) return e;
-    const hit = typeof e.find === "string" && e.find ? WP_REPLACE_FIELDS.filter((f) => text(f).includes(e.find)) : [];
-    return Object.assign({ field: hit.length === 1 ? hit[0] : "content" }, e);
+  const list = args.replace.map((e0) => {
+    if (!e0 || typeof e0 !== "object" || Array.isArray(e0)) return e0;
+    const e = Object.assign({}, e0);
+    for (const k of ["field", "nth", "all"]) if (e[k] === "" || e[k] === null || e[k] === 0 || e[k] === false) delete e[k];
+    if (e.field !== undefined) return e;
+    const hit = typeof e.find === "string" && e.find ? on.fields.filter((f) => text(f).includes(e.find)) : [];
+    return Object.assign({ field: hit.length === 1 ? hit[0] : on.fields[0] }, e);
   });
-  for (const f of WP_REPLACE_FIELDS) if (Object.prototype.hasOwnProperty.call(args, f) && list.some((e) => e && e.field === f)) return { problems: [`${f}: send the whole field or replace entries for it, not both.`] };
-  const plan = dsfReplacePlan(row, list, WP_REPLACE_FIELDS);
+  for (const f of on.fields) {
+    if (!Object.prototype.hasOwnProperty.call(args, f) || !list.some((e) => e && e.field === f)) continue;
+    if (args[f] === "" || args[f] === null) { delete args[f]; continue; }
+    return { problems: [`${f}: send the whole field or replace entries for it, not both.`] };
+  }
+  // The clean-ups a whole field gets (scaffolding, image URLs, img-rounded) run on each `with` text here, not on the whole
+  // rebuilt field: the parts nobody named go back byte for byte as stored (keepReplaced puts them back after the clean-ups).
+  for (const e of list) if (e && typeof e === "object" && typeof e.with === "string" && e.with) e.with = replaceWithCleaned(tool, e.field || on.fields[0], e.with);
+  const plan = dsfReplacePlan(row, list, on.fields);
   if (plan.problems) return plan;
   delete args.replace;
   Object.assign(args, plan.fields);
   const orig = {};
   for (const f of Object.keys(plan.fields)) orig[f] = text(f);
-  return { replaced: plan.replaced, undo: { seo_id: Number(id), replace: plan.undo }, fields: Object.keys(plan.fields), sent: plan.fields, orig };
+  return { replaced: plan.replaced, undo: { [on.key]: Number(id), replace: plan.undo }, fields: Object.keys(plan.fields), sent: plan.fields, orig, body: { key: on.key, path: on.path, id: Number(id) } };
+}
+
+// A `with` is a fragment, not a whole field: the whole-field entity unwrap (&lt;div&gt; with no real tag becomes <div>) must
+// not fire on it, so a fragment of only escaped markup is cleaned behind a marker that the clean-ups leave alone.
+const REPLACE_WITH_SHIELD = "<!--bd-replace-with-->";
+function replaceWithCleaned(tool, field, text) {
+    const shield = /&lt;|&gt;/.test(text) && !/[<>]/.test(text);
+    const t = { [field]: shield ? REPLACE_WITH_SHIELD + text : text };
+    sanitizeScaffoldingInArgs(t);
+    sanitizeImageUrlsInArgs(tool, t);
+    applyImgRoundedToBodyFields(t);
+    const out = typeof t[field] === "string" ? t[field] : text;
+    return shield ? (out.startsWith(REPLACE_WITH_SHIELD) ? out.slice(REPLACE_WITH_SHIELD.length) : text) : out;
+}
+// After the clean-ups: a field built by `replace` is sent as built (its `with` texts were cleaned on their own).
+function keepReplaced(rp, args) {
+    if (rp && rp.body)
+        for (const f of rp.fields)
+            args[f] = rp.sent[f];
+}
+// The body field of a tool that changes a page, post, widget or email: sent empty, BD ignores it (it never empties the
+// field) while the answer would say the save went through. An empty body is never sent; emptying one is its own wish,
+// _clear_fields: [field]. A call left with nothing to change is refused.
+const EMPTY_BODY_FIELD = { updateWebPage: "content", updateSingleImagePost: "post_content", updateMultiImagePost: "group_desc", updateWidget: "widget_data", updateEmailTemplate: "email_body" };
+const EMPTY_BODY_KEYS = new Set(["seo_id", "post_id", "group_id", "widget_id", "email_id", "email_name", "widget_name", "_clear_fields", "replace"]);
+function emptyBodyCheck(tool, args, clearList) {
+    const f = EMPTY_BODY_FIELD[tool];
+    if (!f || !args || typeof args !== "object" || !Object.prototype.hasOwnProperty.call(args, f))
+        return null;
+    if (args[f] !== "" && args[f] !== null)
+        return null;
+    const clear = Array.isArray(clearList) ? clearList : Array.isArray(args._clear_fields) ? args._clear_fields : [];
+    if (clear.includes(f) || (Array.isArray(args.replace) && args.replace.length > 0)) {
+        delete args[f];
+        return null;
+    }
+    delete args[f];
+    const rest = Object.keys(args).some((k) => !EMPTY_BODY_KEYS.has(k) && args[k] !== "" && args[k] !== null && args[k] !== undefined) || (Array.isArray(args.replace) && args.replace.length > 0) || clear.length > 0;
+    const how = `To empty it on purpose send _clear_fields: ["${f}"]; to change part of it send replace.`;
+    if (!rest)
+        return { refused: `${f} was sent empty and nothing else was sent: an empty ${f} is never sent, so nothing was changed. ${how}` };
+    return { note: `${f} was sent empty and was not sent: it is unchanged. ${how}` };
+}
+// Read the record back after a `replace` save: what is said changed is what is stored.
+async function replaceReadBack(config, rp) {
+    let r = null;
+    try {
+        r = await makeRequest(config, "GET", `/api/v2/${rp.body.path}/get/${rp.body.id}`, null, null);
+    }
+    catch {
+        r = null;
+    }
+    const row = r && r.status === 200 && r.body && r.body.status === "success" ? (Array.isArray(r.body.message) ? r.body.message[0] : r.body.message) : null;
+    if (!row || typeof row !== "object")
+        return { saved: "not read back: the save was sent, but what is stored could not be read, so the change is not confirmed. Read the record to check it." };
+    const differs = [];
+    const stored = {};
+    for (const f of rp.fields) {
+        const got = String(row[f] === null || row[f] === undefined ? "" : row[f]);
+        stored[f] = got;
+        const want = String(rp.sent[f]);
+        if (got === want)
+            continue;
+        let i = 0;
+        while (i < got.length && i < want.length && got[i] === want[i])
+            i++;
+        const cut = (t) => (i > 40 ? "…" : "") + t.slice(Math.max(0, i - 40), i + 80) + (t.length > i + 80 ? "…" : "");
+        differs.push({ field: f, at: i, sent: cut(want), stored: cut(got) });
+    }
+    if (!differs.length)
+        return { saved: "read back: stored exactly as sent" };
+    const key = rp.body.key;
+    const undo = { [key]: rp.body.id, replace: rp.fields.map((f) => { const u = dsfDiffUndo(f, rp.orig[f], stored[f]); if (key === "seo_id")
+            delete u.field; return u; }) };
+    return { saved: "read back: the platform stored this differently from what was sent; saved_differs shows where. The undo restores the text from before this change.", saved_differs: differs, undo };
 }
 
 // updatePostType `replace`: BD's read returns the default code for a field the site never saved, so the entries apply to
@@ -3385,7 +3477,7 @@ async function formFieldOnDefaultForm(config, args) {
 function replaceUndoAsSent(rp, args) {
   const changed = rp.fields.filter((f) => args && typeof args[f] === "string" && args[f] !== rp.sent[f]);
   if (!changed.length) return rp.undo;
-  const key = rp.undo.seo_id !== undefined ? "seo_id" : rp.undo.data_id !== undefined ? "data_id" : "widget_id";
+  const key = Object.keys(rp.undo).find((k) => k !== "replace");
   const list = rp.fields.map((f) => {
     const u = dsfDiffUndo(f, rp.orig[f], typeof args[f] === "string" ? args[f] : rp.sent[f]);
     if (key === "seo_id") delete u.field;
@@ -12530,6 +12622,9 @@ async function main() {
         if (reservedHits.length > 0) {
           return { content: [{ type: "text", text: `_clear_fields cannot clear wrapper-managed field(s) [${reservedHits.join(", ")}] — BD-mandatory plumbing.` }], isError: true };
         }
+        // An empty body sent beside a clear of the same body is that clear (emptyBodyCheck), as in the Worker: not an overlap.
+        const emptyBody = EMPTY_BODY_FIELD[name];
+        if (emptyBody && clearFields.includes(emptyBody) && (args[emptyBody] === "" || args[emptyBody] === null)) delete args[emptyBody];
         // (C) Overlap: a name in _clear_fields also passed as a regular arg
         // creates ambiguous intent. BD's behavior on overlap is value-wins;
         // we refuse upfront so the agent picks one explicitly.
@@ -12646,6 +12741,13 @@ async function main() {
         if (cr.problems) return { content: [{ type: "text", text: JSON.stringify({ status: "refused", problems: cr.problems }) }], isError: true };
       }
       let _widgetReplace = null;
+      // An empty body is never sent (emptyBodyCheck); a call left with nothing to change is refused.
+      let _emptyBodyNote = null;
+      {
+        const eb = emptyBodyCheck(name, args, clearFields);
+        if (eb && eb.refused) return { content: [{ type: "text", text: JSON.stringify({ status: "refused", problems: [eb.refused] }) }], isError: true };
+        if (eb && eb.note) _emptyBodyNote = eb.note;
+      }
       let _clearKept = null;
       if (name === "updateWidget" && args && typeof args === "object" && (args.replace !== undefined || (udsYes(args.customize) && (args.widget_id === undefined || args.widget_id === null || args.widget_id === "")))) {
         const rp = await widgetReplacePrepare(config, args);
@@ -12670,9 +12772,9 @@ async function main() {
           if (res) return { content: [{ type: "text", text: JSON.stringify(res, null, 2) }], isError: res.status !== "success" };
         } else if (name === "getWidget") return { content: [{ type: "text", text: JSON.stringify({ status: "refused", problems: ["getWidget needs widget_id or widget_name."] }) }], isError: true };
       }
-      if (name === "updateWebPage" && args && typeof args === "object" && args.replace !== undefined) {
-        const rp = await webPageReplacePrepare(config, args);
-        if (rp.problems) return { content: [{ type: "text", text: JSON.stringify({ status: "refused", problems: rp.problems }) }], isError: true };
+      if (REPLACE_ON[name] && args && typeof args === "object" && args.replace !== undefined) {
+        const rp = await bodyReplacePrepare(config, name, args);
+        if (rp && rp.problems) return { content: [{ type: "text", text: JSON.stringify({ status: "refused", problems: rp.problems }) }], isError: true };
         _widgetReplace = rp;
       }
       if (name === "updatePostType" && args && typeof args === "object" && args.replace !== undefined) {
@@ -12711,6 +12813,7 @@ async function main() {
       stripWidgetWrapperTagsInArgs(args);
       sanitizeImageUrlsInArgs(name, args);
       applyImgRoundedToBodyFields(args);
+      keepReplaced(_widgetReplace, args);
       const heroEnumErr = validateHeroEnumsInArgs(name, args);
       if (heroEnumErr) {
         return {
@@ -13503,12 +13606,14 @@ async function main() {
         const off = wcDisabledSay(result.body.message);
         if (off) result.body.message = off;
       }
+      if (_emptyBodyNote && result.body && typeof result.body === "object" && result.body.status === "success") result.body.not_sent = _emptyBodyNote;
       if (_widgetReplace && result.body && typeof result.body === "object" && result.body.status === "success") {
         const drop = (row) => { if (row && typeof row === "object") for (const f of _widgetReplace.drop || _widgetReplace.fields) delete row[f]; };
         if (Array.isArray(result.body.message)) result.body.message.forEach(drop);
         else drop(result.body.message);
         result.body.replaced = _widgetReplace.replaced;
         result.body.undo = replaceUndoAsSent(_widgetReplace, args);
+        if (_widgetReplace.body) Object.assign(result.body, await replaceReadBack(config, _widgetReplace));
       }
       if (_clearKept && result.body && typeof result.body === "object" && result.body.status === "success") result.body.kept = `Only the hero video kit was removed from ${_clearKept.join(", ")}; the rest of ${_clearKept.length > 1 ? "those fields" : "that field"} stays as it was.`;
       if ((name === "createWidget" || name === "updateWidget") && args && typeof args.widget_data === "string" && args.widget_data.includes("<?") && result.body && typeof result.body === "object" && result.body.status === "success") {

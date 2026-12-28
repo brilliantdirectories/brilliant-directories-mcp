@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.820] - 2026-12-28
+
+### Added
+
+- `replace` on `updateSingleImagePost` (`post_content`) and `updateMultiImagePost` (`group_desc`): change part of a post's text with `[{find, with}]`, as on `updateWebPage` (npm and Hosted Worker 3.14.178), with the same rules, all or nothing, and an undo in the answer. One function serves all three tools in both servers. On these tools an empty `replace` is one not sent, and in an entry an empty `field`, `nth` 0 or `all` false is dropped. Test: `npm test` in the Worker folder (`tests/body-replace.test.mjs`). The parts of the body nobody named are sent back exactly as stored: the clean-ups (scaffolding, image URLs, img-rounded) run on each `with` text only. After the save the record is read back: the answer says `saved` "stored exactly as sent", or shows where the platform stored it differently (`saved_differs`, with an undo built from what is stored), or that it could not be read back.
+- An empty body (`content`, `post_content`, `group_desc`, `widget_data`, `email_body`) is never sent: the platform ignores it, so the answer would claim a change that did not happen. A call with nothing else to change is refused; otherwise the answer says the empty body was not sent (`not_sent`). Emptying a body on purpose is `_clear_fields: [field]`.
+
+### Changed
+
+- Hosted Worker 3.14.177: a caller that sends `X-BD-Cache-Refresh: batch` (Butler) gets a menu, menu item, customized widget or deleted widget save answered without waiting for the cache refresh (about 0.2 s in place of about 2.9 s on a test site). The answer says `auto_cache_refresh: "scheduled"` and `cache_refresh_owed: <scope>`; the session's own `refreshSiteCache` pays it, or the Worker pays it itself 4 s after the last such save. Callers without the header wait for the refresh as before. Test: `npm test` in the hosted folder (`tests/refresh-owed.test.mjs`). A save that lands while the caller's own `refreshSiteCache` runs keeps its debt, so another refresh follows. An owed refresh that fails is retried twice; if it still fails, the session's next answer says so (`cache_refresh_failed`): visitors may see the old version until `refreshSiteCache` runs.
+
 ## [6.59.819] - 2026-12-27
 
 ### Added

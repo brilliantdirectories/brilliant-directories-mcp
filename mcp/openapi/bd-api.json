@@ -4232,6 +4232,38 @@
                     "type": "string",
                     "description": "Public URL slug path (e.g. `blog/my-post-slug`). Writable — BD does NOT regenerate the slug when `post_title` changes. See **Rule: URL slug rename** for when to suggest a slug update + redirect."
                   },
+                  "replace": {
+                    "type": "array",
+                    "description": "Change part of post_content: [{find, with}]. When less than half of it changes, send replace entries, each find copied exactly from the field as read: a whole field sent back is written out in full, every unchanged line included. If find occurs more than once, add nth (1 = first) or all:true. All or nothing; returns an undo.",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "find": {
+                          "type": "string"
+                        },
+                        "with": {
+                          "type": "string"
+                        },
+                        "nth": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "all": {
+                          "type": "boolean"
+                        },
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "post_content"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "find",
+                        "with"
+                      ]
+                    }
+                  },
                   "post_content": {
                     "type": "string",
                     "description": "Post body HTML. Froala body field — see **Rule: Post-body formatting** (structure, `fr-dib fr-fil`/`fr-fir` float + inline `width: 350px`, landscape Pexels images)."
@@ -4653,6 +4685,38 @@
                   "group_filename": {
                     "type": "string",
                     "description": "Public URL slug path (e.g. `photo-albums/my-slug`). Writable — BD does NOT regenerate the slug when `group_name` changes. See **Rule: URL slug rename** for when to suggest a slug update + redirect."
+                  },
+                  "replace": {
+                    "type": "array",
+                    "description": "Change part of group_desc: [{find, with}]. When less than half of it changes, send replace entries, each find copied exactly from the field as read: a whole field sent back is written out in full, every unchanged line included. If find occurs more than once, add nth (1 = first) or all:true. All or nothing; returns an undo.",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "find": {
+                          "type": "string"
+                        },
+                        "with": {
+                          "type": "string"
+                        },
+                        "nth": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "all": {
+                          "type": "boolean"
+                        },
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "group_desc"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "find",
+                        "with"
+                      ]
+                    }
                   },
                   "group_desc": {
                     "type": "string",
