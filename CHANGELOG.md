@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.822] - 2026-12-28
+
+### Added
+
+- `updateDesignSettings` takes `shown` and `hidden` for a setting that shows or hides one thing (Display Main Menu, Display Header, Display Footer and 14 more), because in some of them the stored `0` is the one that shows. Stored values are saved as before.
+- Its answer says what each choice means in the admin's words: `now` on a changed setting, `unchanged_now` for one that already had the value.
+- `getDesignSettings` gives such a setting `now: "shown"` or `"hidden"` next to its value. One that was never saved reads `"shown by default"` or `"hidden by default"`: what visitors see. A first save of it names that as `was`, so saving the state it already had is not told as a change.
+
+### Changed
+
+- Page reads (`getWebPage`, `listWebPages`, also with `include_extras`) no longer show `content_active`. It hides nothing (no page is drawn by it, and the admin always saves 1), so a 0 left by an API test was read out to owners as a page visitors cannot see.
+- Hiding an item of a default menu: `copyMenu` copies it with `change_items` `menu_display: 0`, never leaves it out with `remove_items`, so an undo and a list of hidden items find it (find's guidance and copyMenu's description).
+
 ## [6.59.821] - 2026-12-28
 
 ### Fixed

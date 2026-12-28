@@ -2188,6 +2188,10 @@ function dsSetting(ds, f, name, label, values, rv, notes, part) {
       s.value = "";
       s.stored = DS_NOT_STORED;
     }
+    const sees = dsShowHide(f, typeof f.o === "string" ? m.sets[f.o.slice(1)] : f.o);
+    const held = has ? String(values[name]) : "";
+    if (sees && held === "") s.now = `${sees.empty} by default`;
+    else if (sees && (held === sees.shown || held === sees.hidden)) s.now = held === sees.shown ? "shown" : "hidden";
     if (!has || values[name] === "") {
       let shown;
       let from;
@@ -3058,7 +3062,7 @@ function dsfEditLine(hits) {
   if (hits.some((h) => h.page && h.field !== "content")) say.push("home page CSS, head, title: getWebPage include_code=1, then updateWebPage with the whole field");
   const m = hits.filter((h) => h.menu_item_id !== undefined);
   if (m.some((h) => h.menu_item_id !== null)) say.push("menu item: updateMenuItem {menu_item_id, menu_name or menu_link}");
-  if (m.some((h) => h.menu_item_id === null)) say.push("menu_item_id null: the default menu: copyMenu {menu_name: its menu, change_items: [{item: its menu_name, menu_name or menu_link}]} makes this site's own copy with the change");
+  if (m.some((h) => h.menu_item_id === null)) say.push("menu_item_id null: the default menu: copyMenu {menu_name: its menu, change_items: [{item: its menu_name, menu_name or menu_link, or menu_display: 0 to hide it}]} makes this site's own copy with the change; a hidden item stays in the copy with menu_display 0 (never remove_items), so undo and a list of hidden items find it");
   return say.join("; ");
 }
 
@@ -4815,13 +4819,38 @@ function udsRefused(x, name, label) {
   return `${label} is never written as a design setting.` + (x.f.note ? ` ${x.f.note.split(". ")[0].replace(/\.$/, "")}.` : "");
 }
 
+// A setting that shows or hides one thing, told by the admin's own wording of its options ("Yes - Display Main Menu",
+// "No - Hide Main Menu"): the stored value of each. The stored value alone does not say it: in some, 0 is the one that shows.
+// These pages test for a stored 1, so a value never saved hides. Every other such setting is tested for the value that hides.
+const DS_EMPTY_HIDES = ["custom_148", "custom_113", "custom_77"];
+function dsShowHide(f, opts) {
+  if (!f || f.t !== "sel" || !opts) return null;
+  const pick = (re) => opts.filter((o) => re.test(String(o[1])));
+  const shown = pick(/^((Yes|No)\s*[-,]\s*)?(Display|Show)\b/);
+  const hidden = pick(/^((Yes|No)\s*[-,]\s*)?Hide\b/);
+  return shown.length === 1 && hidden.length === 1 ? { shown: String(shown[0][0]), hidden: String(hidden[0][0]), empty: DS_EMPTY_HIDES.includes(f.n) ? "hidden" : "shown" } : null;
+}
+
+// The admin's wording of a stored option, so an answer says what the value means.
+function udsNow(x, v) {
+  if (!x || x.f.t !== "sel" || typeof v !== "string") return undefined;
+  const at = v === "" && x.f.d !== undefined ? x.f.d : v;
+  const o = (x.opts || []).find((y) => y[0] === at);
+  return o && o[1] !== o[0] ? o[1] : undefined;
+}
+
 // The form the admin would store: ids as "1,2"; a number equal to exactly one option (".9" for "0.9",
-// "080" for "80") becomes that option; a whole number in a range loses its leading zeros.
+// "080" for "80") becomes that option; a whole number in a range loses its leading zeros;
+// "shown" or "hidden" becomes the value that does it.
 function udsNormal(ds, x, v) {
   if (x.f.t === "ids") return /^\d+(\s*,\s*\d+)*$/.test(v) ? v.split(",").map((s) => s.trim()).join(",") : v;
-  if (x.f.t !== "sel" || !/^[+-]?(\d+\.?\d*|\.\d+)$/.test(v)) return v;
+  if (x.f.t !== "sel") return v;
   const opts = (x.opts || []).map((o) => dsExpand(ds.m, o[0]));
   if (opts.includes(v)) return v;
+  const word = /^(shown?|hidden|hide)$/i.exec(v);
+  const sees = word && dsShowHide(x.f, x.opts);
+  if (sees) return /^s/i.test(word[1]) ? sees.shown : sees.hidden;
+  if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(v)) return v;
   const same = opts.filter((o) => /^[+-]?(\d+\.?\d*|\.\d+)$/.test(o) && Number(o) === Number(v));
   if (same.length === 1) return same[0];
   return x.f.r && /^\d+$/.test(v) ? String(Number(v)) : v;
@@ -5469,6 +5498,11 @@ async function udsResult(config, idx, status, changedIn, unchanged, notes, extra
     const x = idx.get(c.name);
     const out = { name: c.name, label: x ? x.label : c.name, before: c.before, after: c.after, created: !!c.created };
     if (c.deleted) out.deleted = true;
+    const now = c.deleted ? undefined : udsNow(x, c.after);
+    if (now) out.now = now;
+    // Never saved before: what visitors saw until now, so a first save of the same state is not told as a change.
+    const sees = x && !c.deleted && (c.before === null || c.before === undefined || c.before === "") ? dsShowHide(x.f, x.opts) : null;
+    if (sees) out.was = `${sees.empty} by default`;
     return out;
   });
   // home_rows: the per-row settings it rewrites stay out of `changed` (the rows view says it in section terms) but stay in the undo.
@@ -5727,6 +5761,12 @@ async function updateDesignSettings(config, args) {
   }
   const shows = udsNowShows(ds, idx, plan);
   if (shows.length) extra.now_shows = shows;
+  const same = {};
+  for (const e of entries) {
+    const now = e.gen || !unchanged.includes(e.name) ? undefined : udsNow(idx.get(e.name), e.value);
+    if (now) same[e.name] = now;
+  }
+  if (Object.keys(same).length) extra.unchanged_now = same;
   if (!plan.length) {
     const wc = await udsWidgetCss(config, unchanged.map((n) => ({ name: n, before: null, after: "" }))).catch(() => null);
     return Object.assign({ status: "unchanged", unchanged }, extra, wc ? { notes: udsWcssNotes(idx, wc) } : {});
@@ -6883,6 +6923,9 @@ function applyWebPageLean(body, includeFlags, one) {
       const keep = new Set(one ? WEB_PAGE_LEAN_ALWAYS_KEEP.concat(WEB_PAGE_ONE_KEEP) : WEB_PAGE_LEAN_ALWAYS_KEEP);
       for (const k of Object.keys(row)) if (!keep.has(k)) delete row[k];
     }
+    // content_active hides nothing: no page is drawn by it and the admin always saves 1, so a 0 (left by an API test) is never
+    // read out as a page visitors cannot see.
+    delete row.content_active;
     if (isHomeRecord(row)) row.design_note = HOME_DESIGN_NOTE;
 
     return row;
