@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.823] - 2026-12-28
+
+### Fixed
+
+- `copyMenu` no longer waits about 60 s when one item write gets no answer. Each item write has 15 s; with no answer the copy looks whether the item is there and writes it once more only when it is not. Each row of the copy belongs to one place of the plan, and once at the end a place still without its row takes its late-stored row, and a double of the copy's own items is removed (`written_again` in the result names the item). One more look 60 s after the answer (a Durable Object alarm in the hosted server, a timer in npm), so the copy does not wait, takes away a late double of an item written twice whose held row is still there, then refreshes the menu cache (`second_look` in the result says so). A refused write (an HTTP error) is a failure, never written again. At most 5 writes at once (was 8).
+- Every request to a site or service has a time limit: one shared fetch gives 90 s (longer than the stalls seen, so nothing that works today is cut off) to each call that had none, so a request that never gets an answer ends instead of holding the tool call.
+
 ## [6.59.822] - 2026-12-28
 
 ### Added

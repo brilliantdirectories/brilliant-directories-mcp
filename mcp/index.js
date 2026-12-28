@@ -249,7 +249,7 @@ async function netFetchPublic(raw, opts) {
   for (let hop = 0; hop <= 5; hop++) {
     const bad = await netPublicUrl(url);
     if (bad) { const e = new Error(bad); e.netRefused = true; throw e; }
-    const r = await fetch(url, Object.assign({}, opts, { redirect: "manual" }));
+    const r = await bdFetch(url, Object.assign({}, opts, { redirect: "manual" }));
     const loc = r.status >= 300 && r.status < 400 ? r.headers.get("location") : null;
     if (!loc) return r;
     try { await r.body?.cancel(); } catch {}
@@ -1108,7 +1108,7 @@ function pcssHeroFields(html) {
 }
 async function pcssHomeHtml(base) {
   try {
-    const r = await fetch(String(base || "").replace(/\/+$/, "") + "/", { signal: AbortSignal.timeout(8000), headers: { "user-agent": "brilliant-directories-mcp" } });
+    const r = await bdFetch(String(base || "").replace(/\/+$/, "") + "/", { signal: AbortSignal.timeout(8000), headers: { "user-agent": "brilliant-directories-mcp" } });
     return r.ok ? await r.text() : null;
   } catch {
     return null;
@@ -5594,7 +5594,7 @@ async function udsDeadLinks(config, idx, plan) {
     if (u.hostname.replace(/^www\./, "") !== site.hostname.replace(/^www\./, "") || (u.pathname === "/" && !u.search)) continue;
     let why = "";
     try {
-      const r = await fetch(u.href, { method: "GET", redirect: "manual", signal: AbortSignal.timeout(5000) });
+      const r = await bdFetch(u.href, { method: "GET", redirect: "manual", signal: AbortSignal.timeout(5000) });
       if (r.body) r.body.cancel().catch(() => {});
       const to = r.headers.get("location");
       if (r.status === 404 || r.status === 410) why = `is not a page on this site (${r.status})`;
@@ -5632,7 +5632,7 @@ async function udsCodeHealth(config, base, changed, res) {
   if (!names.length || !res || !res.undo) return res;
   let r = null, html = "";
   try {
-    r = await fetch(String(base || "").replace(/\/+$/, "") + "/?bdmcp_check=" + Date.now(), { signal: AbortSignal.timeout(15000), headers: { "user-agent": "brilliant-directories-mcp" } });
+    r = await bdFetch(String(base || "").replace(/\/+$/, "") + "/?bdmcp_check=" + Date.now(), { signal: AbortSignal.timeout(15000), headers: { "user-agent": "brilliant-directories-mcp" } });
     html = await r.text();
   } catch (err) {
     r = null;
@@ -8584,7 +8584,7 @@ async function getPostTypesCached(domain, apiKey) {
   try {
     const url = new URL(`/api/v2/data_categories/get`, `https://${domain}`);
     url.searchParams.set("limit", "100");
-    const resp = await fetch(url.toString(), { method: "GET", headers: { "X-Api-Key": apiKey, Accept: "application/json" } });
+    const resp = await bdFetch(url.toString(), { method: "GET", headers: { "X-Api-Key": apiKey, Accept: "application/json" } });
     if (!resp.ok) return null;
     const body = await resp.json().catch(() => null);
     const rows = (body && Array.isArray(body.message)) ? body.message : [];
@@ -8599,7 +8599,7 @@ async function getWebsiteInfoCached(domain, apiKey) {
   if (cached && (Date.now() - cached.fetchedAt) < POST_TYPES_TTL_MS) return cached.website_id;
   try {
     const url = new URL(`/api/v2/site_info/get`, `https://${domain}`);
-    const resp = await fetch(url.toString(), { method: "GET", headers: { "X-Api-Key": apiKey, Accept: "application/json" } });
+    const resp = await bdFetch(url.toString(), { method: "GET", headers: { "X-Api-Key": apiKey, Accept: "application/json" } });
     if (!resp.ok) return null;
     const body = await resp.json().catch(() => null);
     const msg = body && body.message;
@@ -8659,7 +8659,7 @@ async function _readLinkedPostMeta(domain, apiKey, seoId) {
     url.searchParams.append("property_operator[]", "=");
     url.searchParams.append("property_operator[]", "=");
     url.searchParams.set("limit", "100");
-    const resp = await fetch(url.toString(), { method: "GET", headers: { "X-Api-Key": apiKey, Accept: "application/json" } });
+    const resp = await bdFetch(url.toString(), { method: "GET", headers: { "X-Api-Key": apiKey, Accept: "application/json" } });
     if (!resp.ok) return {};
     const body = await resp.json().catch(() => null);
     const rows = (body && Array.isArray(body.message)) ? body.message : [];
@@ -8685,7 +8685,7 @@ async function _findPagesByLinkedPostType(domain, apiKey, linkedPostType) {
     url.searchParams.append("property_operator[]", "=");
     url.searchParams.append("property_operator[]", "=");
     url.searchParams.set("limit", "100");
-    const resp = await fetch(url.toString(), { method: "GET", headers: { "X-Api-Key": apiKey, Accept: "application/json" } });
+    const resp = await bdFetch(url.toString(), { method: "GET", headers: { "X-Api-Key": apiKey, Accept: "application/json" } });
     if (!resp.ok) return null;
     const body = await resp.json().catch(() => null);
     const rows = (body && Array.isArray(body.message)) ? body.message : [];
@@ -8707,7 +8707,7 @@ async function _findPagesByLinkedPostType(domain, apiKey, linkedPostType) {
 async function _readSeoTypeForId(domain, apiKey, seoId) {
   try {
     const url = new URL(`/api/v2/list_seo/get/${encodeURIComponent(String(seoId))}`, `https://${domain}`);
-    const resp = await fetch(url.toString(), { method: "GET", headers: { "X-Api-Key": apiKey, Accept: "application/json" } });
+    const resp = await bdFetch(url.toString(), { method: "GET", headers: { "X-Api-Key": apiKey, Accept: "application/json" } });
     if (!resp.ok) return null;
     const body = await resp.json().catch(() => null);
     const row = body && body.message && (Array.isArray(body.message) ? body.message[0] : body.message);
@@ -8727,7 +8727,7 @@ async function _stripLinkedPostMetaOrphans(domain, apiKey, seoId) {
     url.searchParams.append("property_operator[]", "=");
     url.searchParams.append("property_operator[]", "=");
     url.searchParams.set("limit", "100");
-    const resp = await fetch(url.toString(), { method: "GET", headers: { "X-Api-Key": apiKey, Accept: "application/json" } });
+    const resp = await bdFetch(url.toString(), { method: "GET", headers: { "X-Api-Key": apiKey, Accept: "application/json" } });
     if (!resp.ok) return { probed_ok: false, deleted, reason: `probe HTTP ${resp.status}` };
     const body = await resp.json().catch(() => null);
     if (!body || body.status !== "success") return { probed_ok: false, deleted, reason: (body && body.message) || "probe non-success body" };
@@ -8740,7 +8740,7 @@ async function _stripLinkedPostMetaOrphans(domain, apiKey, seoId) {
         form.set("meta_id", String(r.meta_id));
         form.set("database", "list_seo");
         form.set("database_id", String(seoId));
-        const dr = await fetch(delUrl.toString(), {
+        const dr = await bdFetch(delUrl.toString(), {
           method: "DELETE",
           headers: {
             "X-Api-Key": apiKey,
@@ -8780,7 +8780,7 @@ async function _cascadeStripUsersMeta(domain, apiKey, database, databaseId) {
     url.searchParams.append("property_operator[]", "=");
     url.searchParams.append("property_operator[]", "=");
     url.searchParams.set("limit", "100");
-    const resp = await fetch(url.toString(), { method: "GET", headers: { "X-Api-Key": apiKey, Accept: "application/json" } });
+    const resp = await bdFetch(url.toString(), { method: "GET", headers: { "X-Api-Key": apiKey, Accept: "application/json" } });
     let body = null;
     try { body = await resp.json(); } catch {}
     if (!body) return { probed_ok: false, deleted, reason: `probe returned non-JSON (HTTP ${resp.status})` };
@@ -8802,7 +8802,7 @@ async function _cascadeStripUsersMeta(domain, apiKey, database, databaseId) {
         form.set("meta_id", String(r.meta_id));
         form.set("database", String(database));
         form.set("database_id", String(databaseId));
-        const dr = await fetch(delUrl.toString(), {
+        const dr = await bdFetch(delUrl.toString(), {
           method: "DELETE",
           headers: { "X-Api-Key": apiKey, Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
           body: form.toString(),
@@ -8861,7 +8861,7 @@ async function _siteWidgetExists(domain, apiKey, widgetName) {
     url.searchParams.append("property_value[]", widgetName);
     url.searchParams.append("property_operator[]", "=");
     url.searchParams.set("limit", "5");
-    const resp = await fetch(url.toString(), { method: "GET", headers: { "X-Api-Key": apiKey, Accept: "application/json" } });
+    const resp = await bdFetch(url.toString(), { method: "GET", headers: { "X-Api-Key": apiKey, Accept: "application/json" } });
     if (!resp.ok) return null;
     const body = await resp.json().catch(() => null);
     if (!body) return null;
@@ -8878,7 +8878,7 @@ async function _formExists(domain, apiKey, name) {
       const url = new URL(`/api/v2/form/get`, `https://${domain}`);
       for (const [p, v] of [["form_name", name], ["is_default", def]]) { url.searchParams.append("property[]", p); url.searchParams.append("property_value[]", v); url.searchParams.append("property_operator[]", "="); }
       url.searchParams.set("limit", "5");
-      const resp = await fetch(url.toString(), { method: "GET", headers: { "X-Api-Key": apiKey, Accept: "application/json" } });
+      const resp = await bdFetch(url.toString(), { method: "GET", headers: { "X-Api-Key": apiKey, Accept: "application/json" } });
       if (!resp.ok && resp.status !== 404) return null;
       const body = await resp.json().catch(() => null);
       if (!body) return null;
@@ -8895,7 +8895,7 @@ async function _sidebarExists(domain, apiKey, name) {
     url.searchParams.append("property_value[]", name);
     url.searchParams.append("property_operator[]", "=");
     url.searchParams.set("limit", "5");
-    const resp = await fetch(url.toString(), { method: "GET", headers: { "X-Api-Key": apiKey, Accept: "application/json" } });
+    const resp = await bdFetch(url.toString(), { method: "GET", headers: { "X-Api-Key": apiKey, Accept: "application/json" } });
     if (!resp.ok) return null;
     const body = await resp.json().catch(() => null);
     if (!body) return null;
@@ -8962,7 +8962,7 @@ async function _widgetNameExists(domain, apiKey, widgetName) {
     url.searchParams.append("property_value[]", widgetName);
     url.searchParams.append("property_operator[]", "=");
     url.searchParams.set("limit", "5");
-    const resp = await fetch(url.toString(), { method: "GET", headers: { "X-Api-Key": apiKey, Accept: "application/json" } });
+    const resp = await bdFetch(url.toString(), { method: "GET", headers: { "X-Api-Key": apiKey, Accept: "application/json" } });
     if (!resp.ok) return null;
     const body = await resp.json().catch(() => null);
     if (!body) return null;
@@ -9175,11 +9175,22 @@ async function _formWithFields(config, name, isDefault) {
   return { form, fields };
 }
 
-// A copy's write sends "" as the source holds it; makeRequest leaves "" out of every body. Returns BD's JSON body or null.
-async function _formWrite(config, method, path, body) {
+// Every request to a site or service has a time limit: 90 s, longer than the 62 s stalls seen, so no request that
+// works today is cut off, and one that never gets an answer ends instead of holding the tool call. A caller's own signal stays.
+const SITE_TIMEOUT_MS = 90000;
+// copyMenu's one more look for a late double, after its answer.
+const SECOND_LOOK_MS = 60000;
+function bdFetch(input, init = {}, ms = SITE_TIMEOUT_MS) {
+  return fetch(input, init.signal ? init : Object.assign({}, init, { signal: AbortSignal.timeout(ms) }));
+}
+
+// A copy's write sends "" as the source holds it; makeRequest leaves "" out of every body. Returns BD's JSON body, or null when
+// no answer came within ms (the write may still have been stored); an answer that is not JSON is an error with its HTTP status.
+async function _formWrite(config, method, path, body, ms = SITE_TIMEOUT_MS) {
   try {
-    const resp = await fetch((config.apiUrl || "").replace(/\/+$/, "") + path, { method, headers: { "X-Api-Key": config.apiKey, Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body).toString() });
-    return await resp.json().catch(() => null);
+    const resp = await bdFetch((config.apiUrl || "").replace(/\/+$/, "") + path, { method, headers: { "X-Api-Key": config.apiKey, Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body).toString() }, ms);
+    const text = await resp.text();
+    try { return JSON.parse(text); } catch { return { status: "error", message: `HTTP ${resp.status}` }; }
   } catch { return null; }
 }
 
@@ -9649,7 +9660,47 @@ async function searchByName(config, args) {
   return out;
 }
 
-async function copyMenu(config, args) {
+// The rows of copy menu menuId, or null when they cannot be read whole.
+async function _menuCopyRows(config, menuId) {
+  let b = null;
+  try { b = _sbBody(await makeRequest(config, "GET", "/api/v2/menu_items/get", { property: "menu_id", property_value: menuId, limit: 250 }, null)); } catch { return null; }
+  if (b && b.status === "error" && / not found$/.test(String(b.message))) return [];
+  return b && b.status === "success" && Array.isArray(b.message) && !(Number(b.total) > b.message.length) ? b.message.filter((r) => r && String(r.menu_id) === menuId) : null;
+}
+
+// The same menu item: parent, name, link and order, with HTML escapes decoded and spaces trimmed.
+function _menuItemSame(r, b) {
+  const txt = (v) => String(v ?? "").replace(/&(amp|quot|lt|gt|#0?39);/g, (x, e) => ({ amp: "&", quot: '"', lt: "<", gt: ">" })[e] || "'").trim();
+  return !!r && String(Number(r.master_id) || 0) === String(Number(b.master_id) || 0) && txt(r.menu_name) === txt(b.menu_name)
+    && txt(r.menu_link) === txt(b.menu_link) && String(Number(r.menu_order) || 0) === String(Number(b.menu_order) || 0);
+}
+
+
+// copyMenu's one more look, after its answer: for each item written twice whose held row is still there, at most one
+// row of the copy menu that repeats it exactly and that the copy did not hold is a late first write, and is taken away. An
+// item whose held row is gone (deleted or re-made since) is left alone. Returns how many were taken away.
+async function _menuSecondLook(config, look) {
+  const rows = await _menuCopyRows(config, String(look.menu_id));
+  if (!rows) { console.error(`copyMenu second look: menu ${look.menu_id} could not be read, nothing taken away`); return 0; }
+  const present = new Set(rows.map((r) => String(r.menu_item_id)));
+  const held = new Set((look.held || []).map(String));
+  const want = (look.items || []).filter((x) => present.has(String(x.id))).map((x) => x.body);
+  let gone = 0;
+  for (const r of rows) {
+    if (held.has(String(r.menu_item_id))) continue;
+    const k = want.findIndex((b) => !!b && _menuItemSame(r, b));
+    if (k < 0) continue;
+    want[k] = null;
+    let d = null;
+    try { d = _sbBody(await makeRequest(config, "DELETE", "/api/v2/menu_items/delete", null, { menu_item_id: String(r.menu_item_id) })); } catch {}
+    if (d && d.status === "success") gone++;
+    else console.error(`copyMenu second look: menu ${look.menu_id} item ${r.menu_item_id} is a late double, but the delete was refused`);
+  }
+  if (gone) { try { await autoRefreshCache(config, "menus"); } catch {} }
+  return gone;
+}
+
+async function copyMenu(config, args, later) {
   const fail = (message) => ({ status: "error", message: "Nothing was written. " + message });
   const src = typeof args.menu_name === "string" ? args.menu_name.trim() : "";
   if (!src) return fail("menu_name is required: the menu to copy, as listMenus returns it.");
@@ -9680,25 +9731,77 @@ async function copyMenu(config, args) {
   const fr = await timed("create menu", _formWrite(config, "POST", "/api/v2/menus/create", Object.assign(_menuCols(source.menu), { menu_name: dst }, title ? { menu_title: title } : {})));
   const rec = fr && fr.status === "success" ? (Array.isArray(fr.message) ? fr.message[0] : fr.message) : null;
   if (!rec || !rec.menu_id) return fail(`The menu was not created (${(fr && typeof fr.message === "string" && fr.message) || "no answer"}).`);
-  const failed = [];
+  const failed = new Map();
   const ids = seq.map(() => null);
+  // Now and then one item write got no answer for about 60 s, and then was stored. Each write has 15 s. With no answer
+  // the copy looks first whether the item is there (never two of the same), and writes it once more only when it is not.
+  const ITEM_MS = 15000;
+  const again = [];
+  const unanswered = new Set();
+  const sent = seq.map(() => null);
+  // Each row of the copy belongs to one place of the plan: a row is claimed in the same tick it is taken, so two places never
+  // take the same row.
+  const claimed = new Set();
+  const rowOf = (b) => (b && b.status === "success" ? (Array.isArray(b.message) ? b.message[0] : b.message) : null);
+  const same = _menuItemSame;
+  const copyRows = () => _menuCopyRows(config, String(rec.menu_id));
+  const claim = (i, row) => {
+    const id = row && row.menu_item_id ? String(row.menu_item_id) : "";
+    if (!id || claimed.has(id)) return false;
+    claimed.add(id);
+    ids[i] = id;
+    failed.delete(i);
+    return true;
+  };
+  const adopt = (i, rows) => claim(i, rows.find((r) => !claimed.has(String(r.menu_item_id)) && same(r, sent[i])));
   const write = async (i) => {
     const s = seq[i], it = s.add || s.src;
+    const lost = `item ${it.menu_name || i + 1} (place ${i + 1})`;
     const parentId = s.parent > -1 ? ids[s.parent] : "0";
-    if (!parentId) { failed.push(`item ${it.menu_name || i + 1} (place ${i + 1}): its parent was not written`); return; }
+    if (!parentId) { failed.set(i, `${lost}: its parent was not written`); return; }
     const body = Object.assign(s.add ? Object.assign({}, s.add) : Object.assign(_menuCols(s.src), s.set || {}), { menu_id: String(rec.menu_id), master_id: String(parentId), menu_order: plan.renumber || !s.src ? String(i + 1) : String(s.src.menu_order ?? i + 1) });
-    const b = await timed(`write item ${i + 1}`, _formWrite(config, "POST", "/api/v2/menu_items/create", body));
-    const row = b && b.status === "success" ? (Array.isArray(b.message) ? b.message[0] : b.message) : null;
-    if (row && row.menu_item_id) ids[i] = String(row.menu_item_id);
-    else failed.push(`item ${it.menu_name || i + 1} (place ${i + 1})`);
+    sent[i] = body;
+    const b = await timed(`write item ${i + 1}`, _formWrite(config, "POST", "/api/v2/menu_items/create", body, ITEM_MS));
+    if (b !== null) {
+      // An answered write: its row, unless another place took that row from a look (two items alike), then the one left.
+      if (claim(i, rowOf(b))) return;
+      const rows = rowOf(b) ? await copyRows() : null;
+      if (!(rows && adopt(i, rows))) failed.set(i, lost);
+      return;
+    }
+    unanswered.add(i);
+    const rows = await copyRows();
+    if (rows && adopt(i, rows)) return;
+    failed.set(i, lost);
+    if (!rows) return;
+    again.push(i + 1);
+    const b2 = await timed(`write item ${i + 1} again`, _formWrite(config, "POST", "/api/v2/menu_items/create", body, ITEM_MS));
+    if (b2 === null) unanswered.add(i);
+    else claim(i, rowOf(b2));
   };
-  // A level at a time, so every parent's new id exists before its items are written; up to 8 writes at once.
+  // A level at a time, so every parent's new id exists before its items are written; up to 5 writes at once.
   for (let level = seq.map((s, i) => i).filter((i) => seq[i].parent === -1); level.length; level = seq.map((s, i) => i).filter((i) => level.includes(seq[i].parent))) {
-    for (let x = 0; x < level.length; x += 8) await Promise.all(level.slice(x, x + 8).map(write));
+    for (let x = 0; x < level.length; x += 5) await Promise.all(level.slice(x, x + 5).map(write));
+  }
+  // A write with no answer can still be stored later. Once, at the end: every place still without its row takes a matching row
+  // of this copy that no place holds; then a row of this copy's own new menu that repeats a held item and that no place
+  // holds is a double, and is taken away (sub-items hang under the held one). Nothing outside this new menu is touched.
+  let doubles = 0;
+  if (unanswered.size) {
+    const rows = await copyRows();
+    if (rows) {
+      for (let i = 0; i < seq.length; i++) if (!ids[i] && sent[i]) adopt(i, rows);
+      for (const r of rows) {
+        if (claimed.has(String(r.menu_item_id)) || !sent.some((b, i) => !!b && !!ids[i] && same(r, b))) continue;
+        let d = null;
+        try { d = _sbBody(await makeRequest(config, "DELETE", "/api/v2/menu_items/delete", null, { menu_item_id: String(r.menu_item_id) })); } catch {}
+        if (d && d.status === "success") doubles++;
+      }
+    }
   }
   const copy = await timed("read back", _menuWithItems(config, dst, false));
   const out = {
-    status: failed.length ? "partial" : "success",
+    status: failed.size ? "partial" : "success",
     menu: { menu_id: Number(rec.menu_id), menu_name: dst, menu_title: title || source.menu.menu_title, copied_from: src, source: site.menu ? "site menu" : "default menu" },
     items: copy.items ? copy.items.map((x, i) => {
       const r = x.row, s = seq[i] || {};
@@ -9724,7 +9827,20 @@ async function copyMenu(config, args) {
     out.identical = d.length === 0;
     if (d.length) out.differences = d;
   }
-  if (failed.length) out.failed = failed;
+  if (failed.size) out.failed = [...failed.keys()].sort((x, y) => x - y).map((k) => failed.get(k));
+  if (again.length) out.written_again = { items: again, note: `${again.length === 1 ? "This item" : "These items"} got no answer in ${ITEM_MS / 1000} s and ${again.length === 1 ? "was" : "were"} not in the copy yet, so written once more${again.some((n) => !ids[n - 1]) ? " (any still without its row is in failed)" : ""}${doubles ? `; ${doubles} double${doubles === 1 ? "" : "s"} taken away` : ""}.` };
+  // A first write the site stores only after the copy answered (a stall ends about 62 s after the write began) would leave
+  // the item twice: one more look, SECOND_LOOK_MS after the answer, so the copy does not wait (_menuSecondLook).
+  const lookFor = again.map((n) => n - 1).filter((i) => ids[i] && sent[i]);
+  if (lookFor.length) {
+    const look = { menu_id: String(rec.menu_id), held: [...claimed], items: lookFor.map((i) => ({ id: String(ids[i]), body: sent[i] })) };
+    if (later) later(look);
+    else {
+      const t = setTimeout(() => { _menuSecondLook(config, look).catch(() => 0); }, SECOND_LOOK_MS);
+      if (t && t.unref) t.unref();
+    }
+    out.second_look = `In about ${SECOND_LOOK_MS / 1000} s the copy reads this menu once more and takes away a late double of ${lookFor.length === 1 ? "the item" : "the items"} written twice, if one has landed.`;
+  }
   if (dst === src) out.note = `This site now uses its own "${dst}" in place of the default menu.`;
   const refresh = await timed("cache refresh", autoRefreshCache(config, "menus"));
   out.cache_refresh = refresh.scheduled ? "scheduled" : refresh.ok ? "done" : `failed: ${refresh.message}. Call refreshSiteCache with scope menus.`;
@@ -9782,7 +9898,7 @@ async function _findRedirectByOldFilename(domain, apiKey, oldFilename) {
     url.searchParams.append("property_value[]", oldFilename);
     url.searchParams.append("property_operator[]", "=");
     url.searchParams.set("limit", "1");
-    const resp = await fetch(url.toString(), { method: "GET", headers: { "X-Api-Key": apiKey, Accept: "application/json" } });
+    const resp = await bdFetch(url.toString(), { method: "GET", headers: { "X-Api-Key": apiKey, Accept: "application/json" } });
     if (!resp.ok) return null;
     const body = await resp.json().catch(() => null);
     const rows = (body && Array.isArray(body.message)) ? body.message : [];
@@ -9807,7 +9923,7 @@ async function _createDataCategoryRedirect(domain, apiKey, oldFilename, newFilen
     form.set("new_filename", newFilename);
     form.set("type", "custom");
     form.set("db_id", String(seoId));
-    const resp = await fetch(url.toString(), {
+    const resp = await bdFetch(url.toString(), {
       method: "POST",
       headers: { "X-Api-Key": apiKey, Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
       body: form.toString(),
@@ -9827,7 +9943,7 @@ async function _updateRedirectDestination(domain, apiKey, redirectId, newFilenam
     const form = new URLSearchParams();
     form.set("redirect_id", redirectId);
     form.set("new_filename", newFilename);
-    const resp = await fetch(url.toString(), {
+    const resp = await bdFetch(url.toString(), {
       method: "PUT",
       headers: { "X-Api-Key": apiKey, Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
       body: form.toString(),
@@ -9844,7 +9960,7 @@ async function _deleteRedirectByOldFilename(domain, apiKey, oldFilename) {
     const url = new URL(`/api/v2/redirect_301/delete`, `https://${domain}`);
     const form = new URLSearchParams();
     form.set("redirect_id", existing.redirect_id);
-    const resp = await fetch(url.toString(), {
+    const resp = await bdFetch(url.toString(), {
       method: "DELETE",
       headers: { "X-Api-Key": apiKey, Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
       body: form.toString(),
@@ -10594,7 +10710,7 @@ async function _getFormFieldRecordById(domain, apiKey, fieldId) {
   const ctl = new AbortController();
   const timeout = setTimeout(() => ctl.abort(), 5000);
   try {
-    const resp = await fetch(url, {
+    const resp = await bdFetch(url, {
       headers: { "X-Api-Key": apiKey, Accept: "application/json" },
       signal: ctl.signal,
     });
@@ -10772,7 +10888,7 @@ async function _getSiteMetaCached(baseUrl, apiKey) {
   let tz = "UTC";
   let is24h = false;
   try {
-    const resp = await fetch(`${normalized}/api/v2/site_info/get`, {
+    const resp = await bdFetch(`${normalized}/api/v2/site_info/get`, {
       method: "GET",
       headers: { "X-Api-Key": apiKey, Accept: "application/json" },
     });
