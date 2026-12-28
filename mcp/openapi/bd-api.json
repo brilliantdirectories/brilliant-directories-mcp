@@ -7746,7 +7746,7 @@
             }
           }
         },
-        "description": "Paginated enumeration of menuitem records. Read-only.\n\n**Lean-by-default keep-list:** rows return only `menu_item_id`, `menu_name`, `menu_link`, `menu_order`, `menu_id`, `master_id`. Styling/target/rel/json_meta, plus `revision_timestamp` / `menu_title` / `menu_display` / `tablesExists` (rarely actionable on read), are stripped — restore via `include_extras=1`.\n\n**Default empty-link filter:** rows where `menu_link` is empty/null (infrastructure nodes — section headers, placeholders) are excluded by default. They can't be link targets. Opt in with `include_empty_links=1` only when auditing the full menu structure. Either way, `no_link` gives the count and names of this page's items with no link: answer \"which items have no link\" from it.\n\n**Use when:** enumerating items in a menu - always filter by `menu_id`. Use `master_id` filter for sub-menu items.\n\n**Pagination:** cursor-based (`limit`, `page`). See **Rule: Pagination** for full cursor/cap/stop semantics.\n\n**Filter/sort:** `property`+`property_value`+`property_operator`, `order_column`+`order_type`. See **Rule: Filter operators** for the verified-working operator set, silent-drop detection, and derived-field unfilterability.\n\n**See also:** `getMenuItem` (single record by ID).\n\n**Returns:** `{ status: \"success\", total, current_page, total_pages, next_page, prev_page, message: [...records] }`. Each record is lean-shaped per the keep-list above. `total` reflects post-filter count when `include_empty_links=0`. Site records and defaults: **Rule: Default-merge models** says how to read one or both and how to sort."
+        "description": "Paginated enumeration of menuitem records. Read-only.\n\n**Lean-by-default keep-list:** rows return only `menu_item_id`, `menu_name`, `menu_link`, `menu_order`, `menu_id`, `master_id`, `menu_display` (`0` = hidden from visitors; `menu_active` is not used on an item and is never returned for one). Styling/target/rel/json_meta, plus `revision_timestamp` / `menu_title` / `tablesExists` (rarely actionable on read), are stripped — restore via `include_extras=1`.\n\n**Default empty-link filter:** rows where `menu_link` is empty/null (infrastructure nodes — section headers, placeholders) are excluded by default. They can't be link targets. Opt in with `include_empty_links=1` only when auditing the full menu structure. Either way, `no_link` gives the count and names of this page's items with no link: answer \"which items have no link\" from it.\n\n**Use when:** enumerating items in a menu - always filter by `menu_id`. Use `master_id` filter for sub-menu items.\n\n**Pagination:** cursor-based (`limit`, `page`). See **Rule: Pagination** for full cursor/cap/stop semantics.\n\n**Filter/sort:** `property`+`property_value`+`property_operator`, `order_column`+`order_type`. See **Rule: Filter operators** for the verified-working operator set, silent-drop detection, and derived-field unfilterability.\n\n**See also:** `getMenuItem` (single record by ID).\n\n**Returns:** `{ status: \"success\", total, current_page, total_pages, next_page, prev_page, message: [...records] }`. Each record is lean-shaped per the keep-list above. `total` reflects post-filter count when `include_empty_links=0`. Site records and defaults: **Rule: Default-merge models** says how to read one or both and how to sort."
       }
     },
     "/api/v2/menu_items/get/{menu_item_id}": {
@@ -7781,7 +7781,7 @@
             }
           }
         },
-        "description": "Fetch a single menuitem record. Read-only.\n\n**Lean-by-default keep-list:** same shape as `listMenuItems` — returns only `menu_item_id`, `menu_name`, `menu_link`, `menu_order`, `menu_id`, `master_id`. Restore styling/target/rel/json_meta + the rarely-actionable `revision_timestamp` / `menu_title` / `menu_display` / `tablesExists` via `include_extras=1`.\n\n**Use when:** editing one specific menu entry. Single-record fetch does NOT apply the empty-link filter — caller asked for this specific row by ID and gets it back.\n\n**Required:** `menu_item_id`.\n\n**See also:** `listMenuItems` (enumerate many).\n\n**Returns:** `{ status: \"success\", message: [{...record}] }` - the `message` array contains 1 lean-shaped record when found. Empty or HTTP 404 when not found."
+        "description": "Fetch a single menuitem record. Read-only.\n\n**Lean-by-default keep-list:** same shape as `listMenuItems` — returns only `menu_item_id`, `menu_name`, `menu_link`, `menu_order`, `menu_id`, `master_id`, `menu_display` (`0` = hidden from visitors; `menu_active` is never returned for an item). Restore styling/target/rel/json_meta + the rarely-actionable `revision_timestamp` / `menu_title` / `tablesExists` via `include_extras=1`.\n\n**Use when:** editing one specific menu entry. Single-record fetch does NOT apply the empty-link filter — caller asked for this specific row by ID and gets it back.\n\n**Required:** `menu_item_id`.\n\n**See also:** `listMenuItems` (enumerate many).\n\n**Returns:** `{ status: \"success\", message: [{...record}] }` - the `message` array contains 1 lean-shaped record when found. Empty or HTTP 404 when not found."
       }
     },
     "/api/v2/menu_items/create": {
@@ -7824,12 +7824,33 @@
                   "menu_order": {
                     "type": "integer"
                   },
+                  "menu_display": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ],
+                    "description": "Whether visitors see the item: 1 shown, 0 hidden (the menu builder's hide box); true/false, on/off and yes/no are taken the same, any other value is refused. Hiding an item with sub-items hides them with it."
+                  },
                   "menu_active": {
-                    "type": "integer",
-                    "enum": [
-                      0,
-                      1
-                    ]
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ],
+                    "description": "Not used on a menu item (it counts only on a menu): visitors see an item by menu_display. Sent here, it is sent as menu_display and the answer says so."
                   },
                   "menu_target": {
                     "type": "string",
@@ -7865,7 +7886,7 @@
             }
           }
         },
-        "description": "Create a new menuitem record. Writes live data.\n\n**Use when:** adding a nav link to an existing menu. Parent `menu_id` must exist. For nested items pass `master_id=<parent menu_item_id>`; for top-level pass `0`. `menu_order` determines display position (lower = earlier).\n\n**Required:** `menu_id`, `menu_name`, `menu_link`, `master_id`, `menu_order`.\n\n**Enums:** `menu_active`: `0`=Inactive, `1`=Active.\n\n**Parameter interactions:**\n\n- `menu_id` - parent menu container (from `createMenu` or `listMenus`)\n\n- `master_id` - `0` for top-level items; for nested items, the ID of the parent menu item\n\n- `menu_order` - display position within the parent menu (integer, lower = earlier)\n\n- `menu_target`: `_blank` (new tab) or `_self` (same window)\n\n**See also:** `updateMenuItem` (modify existing).\n\n"
+        "description": "Create a new menuitem record. Writes live data.\n\n**Use when:** adding a nav link to an existing menu. Parent `menu_id` must exist. For nested items pass `master_id=<parent menu_item_id>`; for top-level pass `0`. `menu_order` determines display position (lower = earlier).\n\n**Required:** `menu_id`, `menu_name`, `menu_link`, `master_id`, `menu_order`.\n\n**Hide or show:** `menu_display`: `1` shown (default), `0` hidden from visitors. `menu_active` is not used on an item.\n\n**Parameter interactions:**\n\n- `menu_id` - parent menu container (from `createMenu` or `listMenus`)\n\n- `master_id` - `0` for top-level items; for nested items, the ID of the parent menu item\n\n- `menu_order` - display position within the parent menu (integer, lower = earlier)\n\n- `menu_target`: `_blank` (new tab) or `_self` (same window)\n\n**See also:** `updateMenuItem` (modify existing).\n\n"
       }
     },
     "/api/v2/menu_items/update": {
@@ -7899,8 +7920,33 @@
                   "menu_order": {
                     "type": "integer"
                   },
+                  "menu_display": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ],
+                    "description": "Whether visitors see the item: 1 shown, 0 hidden (the menu builder's hide box); true/false, on/off and yes/no are taken the same, any other value is refused. Hiding an item with sub-items hides them with it."
+                  },
                   "menu_active": {
-                    "type": "integer"
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ],
+                    "description": "Not used on a menu item (it counts only on a menu): visitors see an item by menu_display. Sent here, it is sent as menu_display and the answer says so."
                   },
                   "master_id": {
                     "type": "integer",
@@ -7943,7 +7989,7 @@
             }
           }
         },
-        "description": "Update an existing menuitem record by ID. Fields omitted are untouched. Writes live data.\n\n**Use when:** renaming, re-linking (change `menu_link`), reordering (change `menu_order`), or hiding (change `menu_active=0`).\n\n**Required:** `menu_item_id`.\n\n**See also:** `createMenuItem` (add new), `deleteMenuItem` (remove permanently).\n\n**Returns:** `{ status: \"success\", message: {...updatedRecord} }` - the full updated record after changes applied.\n\n"
+        "description": "Update an existing menuitem record by ID. Fields omitted are untouched. Writes live data.\n\n**Use when:** renaming, re-linking (change `menu_link`), reordering (change `menu_order`), or hiding from visitors (`menu_display=0`; `menu_display=1` shows it again). `menu_active` is not used on an item: it counts only on a menu (`updateMenu`). An item with sub-items hides them with it.\n\n**Required:** `menu_item_id`.\n\n**See also:** `createMenuItem` (add new), `deleteMenuItem` (remove permanently).\n\n**Returns:** `{ status: \"success\", message: {...updatedRecord} }` - the full updated record after changes applied.\n\n"
       }
     },
     "/api/v2/menu_items/delete": {
@@ -10172,7 +10218,18 @@
             "description": "The kind the user means, in English whatever language the user writes in. Omit it when the user names no kind.",
             "schema": {
               "type": "string",
-              "enum": ["menu", "form", "widget", "sidebar", "page", "email template", "membership plan", "single image post", "multi image post", "post"]
+              "enum": [
+                "menu",
+                "form",
+                "widget",
+                "sidebar",
+                "page",
+                "email template",
+                "membership plan",
+                "single image post",
+                "multi image post",
+                "post"
+              ]
             }
           }
         ],
@@ -12985,12 +13042,33 @@
                         "menu_icon": {
                           "type": "string"
                         },
+                        "menu_display": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "boolean"
+                            }
+                          ],
+                          "description": "1 shown, 0 hidden from visitors."
+                        },
                         "menu_active": {
-                          "type": "integer",
-                          "enum": [
-                            0,
-                            1
-                          ]
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "boolean"
+                            }
+                          ],
+                          "description": "Not used on a menu item: taken as menu_display."
                         }
                       },
                       "required": [
@@ -13045,12 +13123,33 @@
                         "menu_icon": {
                           "type": "string"
                         },
+                        "menu_display": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "boolean"
+                            }
+                          ],
+                          "description": "1 shown, 0 hidden from visitors."
+                        },
                         "menu_active": {
-                          "type": "integer",
-                          "enum": [
-                            0,
-                            1
-                          ]
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "boolean"
+                            }
+                          ],
+                          "description": "Not used on a menu item: taken as menu_display."
                         }
                       },
                       "required": [

@@ -27,7 +27,8 @@ function jsonSchemaToZodShape(z, properties, requiredSet, emptyIsOmission) {
     if (Array.isArray(propSchema.anyOf)) {
       const branches = propSchema.anyOf;
       const scalarTypes = [z.string()];
-      if (branches.some((b) => b && b.type === "number")) scalarTypes.push(z.number());
+      // "integer" is a number to the check as it is everywhere else here; BD and the tool decide the value.
+      if (branches.some((b) => b && (b.type === "number" || b.type === "integer"))) scalarTypes.push(z.number());
       if (branches.some((b) => b && b.type === "boolean")) scalarTypes.push(z.boolean());
       const scalar = scalarTypes.length > 1 ? z.union(scalarTypes) : scalarTypes[0];
       // A union reports only "Invalid input"; an array over the cap is named like a plain array param.

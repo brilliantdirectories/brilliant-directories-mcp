@@ -7297,8 +7297,35 @@ function applyMenuLean(body, includeFlags) {
 const MENU_ITEM_LEAN_INCLUDE_FLAGS = ["include_extras", "include_empty_links"];
 const MENU_ITEM_ALWAYS_KEEP = [
   "menu_item_id", "menu_name", "menu_link", "menu_order", "menu_id",
-  "master_id",
+  "master_id", "menu_display",
 ];
+// An item is hidden from visitors by menu_display (0 hidden, 1 shown), as the admin's own hide box does;
+// menu_active counts only on a menu. "1", "0", or null for a value that is neither shown nor hidden.
+function menuItemShown(v) {
+  if (v === true || v === 1) return "1";
+  if (v === false || v === 0) return "0";
+  const s = typeof v === "string" ? v.trim().toLowerCase() : "";
+  if (["1", "true", "on", "yes"].includes(s)) return "1";
+  if (["0", "false", "off", "no"].includes(s)) return "0";
+  return null;
+}
+// createMenuItem / updateMenuItem: menu_display as "1" or "0"; menu_active, which an older client may still send, is
+// sent as menu_display. { error } for a value that is neither (nothing is written), { note } when menu_active was taken.
+function menuItemActiveToDisplay(name, args) {
+  if ((name !== "createMenuItem" && name !== "updateMenuItem") || !args || typeof args !== "object") return null;
+  const bad = (f, v) => ({ error: `${f} ${JSON.stringify(v)} is neither shown nor hidden, so nothing was written. A menu item takes menu_display: 1 shown, 0 hidden.` });
+  const hasDisplay = args.menu_display !== undefined, hasActive = args.menu_active !== undefined;
+  if (hasDisplay) { const d = menuItemShown(args.menu_display); if (d === null) return bad("menu_display", args.menu_display); args.menu_display = d; }
+  if (!hasActive) return null;
+  const v = args.menu_active;
+  delete args.menu_active;
+  if (hasDisplay) return { note: "menu_active is not used on a menu item and was not sent; menu_display decides whether visitors see it." };
+  const a = menuItemShown(v);
+  if (a === null) return bad("menu_active", v);
+  args.menu_display = a;
+  return { note: a === "0" ? "menu_active is not used on a menu item: sent as menu_display=0, so visitors no longer see it." : "menu_active is not used on a menu item: sent as menu_display=1, so visitors see it." };
+}
+
 const MENU_ITEM_READ_TOOLS = new Set(["listMenuItems", "getMenuItem"]);
 
 // single=true for getMenuItem: the caller named the record, so it is returned with or
@@ -7317,6 +7344,8 @@ function applyMenuItemLean(body, includeFlags, single, args) {
   };
   const shapeRow = (row) => {
     if (!row || typeof row !== "object") return row;
+    // menu_active is not used on an item (visitors see it by menu_display): an item "hidden" with it is shown, so it is left out.
+    if ("menu_active" in row) { row = Object.assign({}, row); delete row.menu_active; }
     if (include.extras) return row;
     const out = {};
     for (const k of Object.keys(row)) if (allow.has(k)) out[k] = row[k];
@@ -9351,6 +9380,12 @@ function _menuPlan(items, addList, removeList, changeList, src) {
   const DROP = ["item", "after_item", "parent", "menu_id", "menu_item_id", "master_id", "menu_order", "revision_timestamp"];
   const cols = (raw) => { const o = {}; for (const [c, v] of Object.entries(raw)) if (!DROP.includes(c) && v !== null && v !== undefined) o[c] = typeof v === "object" ? JSON.stringify(v) : String(v); return o; };
   for (const [k, v] of [["remove_items", removeList], ["change_items", changeList], ["add_items", addList]]) if (v !== undefined && !Array.isArray(v)) return { error: `${k} takes a list.` };
+  // An item is hidden by menu_display; menu_active counts only on a menu, so sent on an item it is taken as menu_display.
+  for (const [k, v] of [["change_items", changeList], ["add_items", addList]]) for (const [i, raw] of (v || []).entries()) if (raw && typeof raw === "object" && !Array.isArray(raw) && (raw.menu_active !== undefined || raw.menu_display !== undefined)) {
+    const f = raw.menu_display !== undefined ? "menu_display" : "menu_active", d = menuItemShown(raw[f]);
+    if (d === null) return { error: `${k}[${i}].${f} ${JSON.stringify(raw[f])} is neither shown nor hidden, so nothing was written. A menu item takes menu_display: 1 shown, 0 hidden.` };
+    raw.menu_display = d; delete raw.menu_active;
+  }
   const known = new Set(["menu_name", "menu_link", "menu_target", "menu_class", "menu_icon", "menu_active", "menu_display"].concat(...items.map((it) => Object.keys(it.row || {}))));
   for (const [k, v] of [["change_items", changeList], ["add_items", addList]]) for (const [i, raw] of (v || []).entries()) {
     const uk = raw && typeof raw === "object" && !Array.isArray(raw) ? Object.keys(raw).find((c) => !DROP.includes(c) && !known.has(c)) : undefined;
@@ -12339,6 +12374,9 @@ async function main() {
       //   listWebPages + any include_* flag                   → cap limit at 25
       //   listWebPages + include_content AND include_code     → cap limit at 10 (worst case — both heavy buckets)
       let _throttleWarning = null;
+      const _menuItemFix = menuItemActiveToDisplay(name, args);
+      if (_menuItemFix && _menuItemFix.error) return { content: [{ type: "text", text: JSON.stringify({ status: "error", code: -32602, message: _menuItemFix.error }) }] };
+      const _menuDisplayNote = _menuItemFix && _menuItemFix.note;
       if (args && typeof args === "object") {
         const heavyActive = Object.values(includeFlags).some((v) => v === true || v === "1" || v === 1);
         const requested = Number(args.limit);
@@ -13560,6 +13598,9 @@ async function main() {
       // so it can paginate or drop heavy includes on the next call.
       if (_throttleWarning && result.body && typeof result.body === "object") {
         result.body._throttled = _throttleWarning;
+      }
+      if (_menuDisplayNote && result.body && typeof result.body === "object") {
+        result.body.menu_display_note = _menuDisplayNote;
       }
       // Attach limit-clamp warning when caller exceeded BD's hard cap of 100.
       if (_limitClamped && result.body && typeof result.body === "object") {

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.821] - 2026-12-28
+
+### Fixed
+
+- A menu item hidden with `updateMenuItem` (or `createMenuItem`, or `copyMenu`'s `add_items` / `change_items`) is really hidden from visitors. The site shows an item by `menu_display` (`1` shown, `0` hidden, the menu builder's hide box); `menu_active` counts only on a menu. The item tools now offer `menu_display`, their descriptions no longer name `menu_active` for an item, and an older client that still sends `menu_active` on an item has it sent as `menu_display`, with `menu_display_note` in the answer saying so. Both fields take 1/0, true/false, on/off or yes/no; any other value is refused with the two allowed values, so nothing is dropped and answered as a success. `listMenuItems` and `getMenuItem` return `menu_display` in their lean rows and never return `menu_active` for an item, so an item an owner "hid" with it before is not read as hidden. npm and Hosted Worker 3.14.179.
+
 ## [6.59.820] - 2026-12-28
 
 ### Added
