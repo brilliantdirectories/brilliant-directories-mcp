@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.826] - 2026-12-29
+
+### Changed
+
+- `updateUser`: the rule that unknown `services` names are ignored without `create_new_categories=1` is marked as a warning.
+
 ## [6.59.825] - 2026-12-29
 
 ### Fixed
