@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.825] - 2026-12-29
+
+### Fixed
+
+- `searchByName`: when the site refuses the API key, the search now stops and says the key was refused, the same way the other tools do, instead of reporting that no record of that name exists. A refusal that is only a moment's fault on the platform side is retried once after a short wait.
+
+### Changed
+
+- Instructions, Rule: Default-merge models: the `is_default` filter reads `0` and `1` the same as `false` and `true`.
+- `updatePageCss` rules and `css_rules` of `updateWidget` and `updateDesignSettings`: a `media` value that is one or more complete conditions in brackets, such as `(max-width: 768px)` or `screen and (max-width: 768px)`, is no longer refused for its missing `@media`; it is put in front and the rule's result of `updatePageCss` and `updateDesignSettings` says so. Any other value without `@media` is refused as before.
+- The same rules: a `media` value with a backslash or an unclosed comment is refused, also with `@media` in front, because it could leave the rest of the CSS unread.
+
 ## [6.59.824] - 2026-12-28
 
 ### Added

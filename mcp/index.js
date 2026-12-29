@@ -1114,6 +1114,15 @@ async function pcssHomeHtml(base) {
     return null;
   }
 }
+// A media value without its @media: one or more complete conditions in brackets, joined by and or a comma, each list entry
+// optionally with a media type in front, each condition a known feature with a well-formed value. Only such a value gets "@media " in front; every other one stays as sent and is refused.
+function pcssMedia(media) {
+  const length = "\\d*\\.?\\d+[a-z]+", number = "\\d*\\.?\\d+";
+  const feature = `(?:(?:min-|max-)?(?:device-)?(?:width|height) ?: ?${length}|(?:min-|max-)?(?:device-)?aspect-ratio ?: ?\\d+ ?/ ?\\d+|(?:min-|max-)?resolution ?: ?${length}|-webkit-(?:min-|max-)?device-pixel-ratio ?: ?${number}|orientation ?: ?(?:portrait|landscape)|(?:any-)?(?:hover|pointer)(?: ?: ?[a-z]+)?|prefers-[a-z-]+(?: ?: ?[a-z-]+)?)`;
+  const cond = `\\( ?${feature} ?\\)`;
+  const one = `(?:(?:(?:only|not) )?(?:screen|print|all) and )?${cond}(?: and ${cond})*`;
+  return media.length <= 300 && new RegExp(`^${one}(?: ?, ?${one})*$`, "i").test(media) ? "@media " + media : media;
+}
 function pcssValidate(args, lim) {
   if (!lim && args && args.recipe_undo === true) lim = { rules: 200, selector: 600 };
   const maxRules = lim ? lim.rules : PCSS_MAX_RULES, maxSel = lim ? lim.selector : PCSS_MAX_SELECTOR;
@@ -1143,7 +1152,9 @@ function pcssValidate(args, lim) {
     const bi = pcssBi(String(stripAgentScaffolding(r.css)));
     if (bi.refused) { refused.push(bi.refused); continue; }
     const css = bi.css;
-    const media = r.media === undefined || r.media === null ? "" : String(stripAgentScaffolding(String(r.media))).replace(/\s+/g, " ").trim();
+    // A complete comment, as a page's own @media line may hold, is no part of the query; the lookup ignores it too.
+    const mediaSent = r.media === undefined || r.media === null ? "" : String(stripAgentScaffolding(String(r.media))).replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\s+/g, " ").trim();
+    const media = pcssMedia(mediaSent);
     const hasAfter = typeof r.after === "string";
     const after = hasAfter ? pcssNorm(String(stripAgentScaffolding(r.after)), false) : "";
     if (selector.length > maxSel || /[{}<;@]/.test(selector) || selector.includes("/*")) {
@@ -1157,7 +1168,7 @@ function pcssValidate(args, lim) {
       refused.push(`\`${selector}\` targets a platform-reserved class. Style a class of your own inside it.`);
       continue;
     }
-    if (media !== "" && (!/^@media\b/i.test(media) || /[{}<;]/.test(media))) {
+    if (media !== "" && (!/^@media\b/i.test(media) || /[{}<;\\]|\/\*/.test(media))) {
       refused.push(`\`${media.slice(0, 120)}\` is not a media query.`);
       continue;
     }
@@ -1219,7 +1230,7 @@ function pcssValidate(args, lim) {
       continue;
     }
     seen.add(key);
-    entries.push({ selector, media, at: pcssNorm(media, true), sel: pcssNorm(selector, false), decls: pcssDecls(css), hasAfter, after, whole: r.whole === true || r.whole === "true" });
+    entries.push({ selector, media, at: pcssNorm(media, true), sel: pcssNorm(selector, false), decls: pcssDecls(css), hasAfter, after, whole: r.whole === true || r.whole === "true", mediaPut: media !== mediaSent });
   }
   if (!lim && args.user_named === true) for (const e of entries) if (e.decls.length && !e.decls.includes(PCSS_USER_NAMED) && (pcssHeroCorner(e.selector, e.decls, e.media) || pcssHeroUneven(e.selector, e.decls))) e.decls.push(PCSS_USER_NAMED);
   if (!lim && !refused.length) {
@@ -1393,6 +1404,7 @@ function pcssPlan(R, entries, keepOld, place) {
     undoPos.push(-1);
   }
   if (refused.length) return { refused };
+  for (const x of results) if (entries.some((e) => e.mediaPut && e.selector === x.selector && e.media === x.media)) x.note = (x.note ? x.note + "; " : "") + "@media was put in front of the media value";
   // A group left with nothing but white space after its rules are removed goes too.
   for (const [gi, removed] of removedByGroup) {
     const g = scan.groups[gi];
@@ -9597,7 +9609,14 @@ function _nameKey(v, loose) {
 
 // One lookup of a name the user wrote across the kinds above. like (merged default models) and contains
 // match case-insensitively on site rows and defaults alike; eq and in do not, so exact matching is done here.
+// A 401 on any of its reads stops the search and answers as the other tools do.
 async function searchByName(config, args) {
+  const gate = { unauthorized: false };
+  const out = await _searchByNameOnce(config, args, gate);
+  return gate.unauthorized ? { status: "error", message: "API key error (HTTP 401). Verify the key in BD Admin → Developer Hub, then retry." } : out;
+}
+
+async function _searchByNameOnce(config, args, gate) {
   const raw = typeof args.name === "string" ? args.name.trim().replace(/\s+/g, " ") : "";
   if (!raw) return { status: "error", message: "name is required: the user's words for the record." };
   const alt = typeof args.english_name === "string" ? args.english_name.trim().replace(/\s+/g, " ") : "";
@@ -9614,10 +9633,13 @@ async function searchByName(config, args) {
   const ofWritten = (m) => !written.length || written.some((k) => m.kind === k || m.kind.endsWith(" " + k));
   let limited = "";
   const get = async (k, col, op, val, limit) => {
+    if (gate.unauthorized) return { error: "HTTP 401", limit: true };
     if (limited) return { error: limited, limit: true };
     try {
       const q = col ? { property: col, property_value: val, property_operator: op, limit } : { limit };
-      const b = _sbBody(await makeRequest(config, "GET", k.path, q, null));
+      const res = await makeRequest(config, "GET", k.path, q, null);
+      if (res && res.status === 401) { gate.unauthorized = true; return { error: "HTTP 401", limit: true }; }
+      const b = _sbBody(res);
       if (b && b.status === "success" && Array.isArray(b.message)) return { rows: b.message, cut: Number(b.total) > b.message.length };
       if (b && b.status === "error" && / not found$/.test(String(b.message))) return { rows: [] };
       const err = String((b && (b.errors ? b.errors.join(" ") : b.message)) || "no answer");
