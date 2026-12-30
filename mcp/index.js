@@ -1999,6 +1999,16 @@ async function updatePageCss(config, args) {
 const nodeCrypto = require("crypto");
 const DS_TTL_MS = 60000;
 const DS_TYPES = { sel: "choice", text: "text", area: "multi-line text", html: "rich text", code: "code", embed: "embed", color: "color", font: "font", icon: "icon", img: "image", ids: "ids", hidden: "hidden" };
+// The menus a header or main menu setting takes: the same rule as the Design Settings selects and the plan's member menu.
+const DS_MENU_PICK = "Accepts a menu whose `menu_name` or `menu_title` contains \"header\" or \"main\" (any case).";
+// The name rule alone: a menu_name, and "header" or "main" in its menu_name or menu_title.
+function dsMenuNameFits(r) {
+  return String(r.menu_name == null ? "" : r.menu_name) !== "" && [r.menu_name, r.menu_title].some((t) => /header|main/.test(String(t == null ? "" : t).toLowerCase()));
+}
+// What the admin selects offer: the name rule, and the menu is enabled (menu_active 1).
+function dsMenuFits(r) {
+  return String(r.menu_active) === "1" && dsMenuNameFits(r);
+}
 const DS_SITE_TOOLS = { post_types: "listPostTypes", plans: "listMembershipPlans", sidebars: "listSidebars", top_categories: "listTopCategories", sub_categories: "listSubCategories", menus: "listMenus" };
 const DS_POST_KINDS = { single: "single-image", multi: "multi-image", digital: "digital product" };
 const DS_WHY = { refuse: "Never written as a design setting." };
@@ -2146,6 +2156,7 @@ function dsWhile(ds, clauses, values) {
 }
 
 function dsOptionsFrom(site) {
+  if (site === "menus:header_or_main") return `listMenus. ${DS_MENU_PICK}`;
   const i = site.indexOf(":");
   const k = i < 0 ? site : site.slice(0, i);
   const rest = i < 0 ? "" : site.slice(i + 1);
@@ -4816,12 +4827,14 @@ async function udsSiteProblem(config, lists, site, v, R, label) {
   } else if (k === "sidebars") {
     choices = [["", "\"\" (no sidebar)"]].concat(got.rows.map((r) => [String(r.name), JSON.stringify(String(r.name))]));
   } else {
-    const m = /^(name|title) contains (.+)$/.exec(rest);
-    const want = m ? m[2].toLowerCase() : "";
-    choices = got.rows.filter((r) => m && String(r.menu_active) === "1" && (String(m[1] === "name" ? r.menu_name : r.menu_title).toLowerCase().includes(want) || String(r.menu_name).toLowerCase().includes(want.split(" ").join("_"))))
-      .map((r) => [String(r.menu_name), JSON.stringify(String(r.menu_name))]);
+    choices = got.rows.filter((r) => rest === "header_or_main" && dsMenuFits(r)).map((r) => [String(r.menu_name), JSON.stringify(String(r.menu_name))]);
   }
-  return choices.some((c) => c[0] === v) ? null : not(choices.map((c) => c[1]));
+  if (choices.some((c) => c[0] === v)) return null;
+  const list = choices.map((c) => c[1]);
+  if (k !== "menus") return not(list);
+  // A menu that meets the name rule but is switched off gets its own reason, never the rule it already meets.
+  if (got.rows.some((r) => String(r.menu_name) === v && dsMenuNameFits(r))) return `${udsShow(v)} is not an option for ${label}. This menu is disabled (menu_active 0).` + (list.length ? ` This site's choices: ${udsCap(list)}.` : "");
+  return `${not(list)} ${DS_MENU_PICK}`;
 }
 
 function udsRefused(x, name, label) {

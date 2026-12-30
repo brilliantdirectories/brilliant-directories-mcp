@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.827] - 2026-12-30
+
+### Changed
+
+- `updateDesignSettings`: the header menu and main menu settings accept a menu whose `menu_name` or `menu_title` contains "header" or "main" (any case). `createMenu` and `copyMenu` say the same.
+
 ## [6.59.826] - 2026-12-29
 
 ### Changed
