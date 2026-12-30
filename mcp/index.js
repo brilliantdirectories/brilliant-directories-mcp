@@ -7005,7 +7005,7 @@ function applyWebPageLean(body, includeFlags, one) {
     // fields, master_id, content_active, etc.).
     if (!include.extras) {
       const keep = new Set(one ? WEB_PAGE_LEAN_ALWAYS_KEEP.concat(WEB_PAGE_ONE_KEEP) : WEB_PAGE_LEAN_ALWAYS_KEEP);
-      for (const k of Object.keys(row)) if (!keep.has(k)) delete row[k];
+      for (const k of Object.keys(row)) if (!keep.has(k) && !WEB_PAGE_LOCKS.get(k)?.(row[k])) delete row[k];
     }
     // content_active hides nothing: no page is drawn by it and the admin always saves 1, so a 0 (left by an API test) is never
     // read out as a page visitors cannot see.
@@ -7021,6 +7021,13 @@ function applyWebPageLean(body, includeFlags, one) {
   }
   return body;
 }
+
+// The fields that lock a page stay on a lean read while they lock it, so a locked page is never read out as open.
+const WEB_PAGE_LOCKS = new Map([
+  ["content_footer", (v) => String(v) === "1"],
+  ["content_order", (v) => v != null && String(v).trim() !== "" && Number(v) !== 0],
+  ["multiple_content_order", (v) => v != null && String(v) !== ""],
+]);
 
 const WEB_PAGE_READ_TOOLS = new Set(["listWebPages", "getWebPage"]);
 
@@ -7493,7 +7500,7 @@ function applyMenuItemLean(body, includeFlags, single, args) {
     }
     body.no_link = { count: noLink.length, names: noLink };
     if (body.next_page) body.no_link.note = "This page only: read every page for the whole menu.";
-    if (![].concat(args && args.property != null ? args.property : []).some((p) => /\bmenu_id\b/i.test(String(p)))) body.note = "Items of every menu on the site, not one menu. For one menu, filter property=menu_id.";
+    if (!body.menu_from_name && ![].concat(args && args.property != null ? args.property : []).some((p) => /\bmenu_id\b/i.test(String(p)))) body.note = "Items of every menu on the site, not one menu. For one menu, filter property=menu_id.";
   } else if (body.message && typeof body.message === "object") {
     body.message = shapeRow(body.message);
   }
@@ -9625,8 +9632,105 @@ function _nameKey(v, loose) {
 // A 401 on any of its reads stops the search and answers as the other tools do.
 async function searchByName(config, args) {
   const gate = { unauthorized: false };
-  const out = await _searchByNameOnce(config, args, gate);
+  const out = await _searchByNameItems(config, args, gate);
   return gate.unauthorized ? { status: "error", message: "API key error (HTTP 401). Verify the key in BD Admin → Developer Hub, then retry." } : out;
+}
+
+// searchByName: the menu it names (a match, or closest) carries its items, label and link, so the next step is not a second
+// read. items_menu_id is the menu_id listMenuItems takes for those items; id stays null for a default.
+const _sbMenuItemsId = new WeakMap();
+const SB_MENU_ITEMS_CAP = 25;
+async function _searchByNameItems(config, args, gate) {
+  const out = await _searchByNameOnce(config, args, gate);
+  if (gate.unauthorized || !out || out.status !== "success") return out;
+  const menus = (out.matches || []).filter((m) => m && m.kind === "menu");
+  if (out.closest && out.closest.kind === "menu" && !menus.includes(out.closest)) menus.push(out.closest);
+  if (!menus.length || menus.length > 2) return out;
+  await Promise.all(menus.map(async (m) => {
+    const ref = _sbMenuItemsId.get(m);
+    if (!ref) return;
+    const id = ref.id;
+    let b = null;
+    try { b = _sbBody(await makeRequest(config, "GET", "/api/v2/menu_items/get", { property: ["menu_id", "is_default"], property_value: [id, ref.def ? "true" : "false"], property_operator: ["=", "="], limit: 100 }, null)); } catch { return; }
+    const rows = b && b.status === "success" && Array.isArray(b.message) ? b.message.filter((r) => r && String(r.menu_id) === id)
+      : b && b.status === "error" && / not found$/.test(String(b.message)) ? [] : null;
+    if (!rows) return;
+    Object.assign(m, _menuItemsBrief(rows, Number(b && b.total) > rows.length ? Number(b.total) : rows.length, id, ref.def));
+  }));
+  // closest is also listed in similar: its items once, under closest.
+  if (out.closest && Array.isArray(out.similar)) out.similar = out.similar.map((o) => { if (o !== out.closest || !o.items) return o; const c = Object.assign({}, o); delete c.items; delete c.items_total; delete c.items_menu_id; delete c.items_note; return c; });
+  return out;
+}
+
+// A menu's items in order, parents first with their sub-items after them: label, link, the parent's label for a sub-item,
+// hidden for one visitors do not see. At most SB_MENU_ITEMS_CAP, with a note naming the read for the rest.
+function _menuItemsBrief(rows, total, menuId, def = false) {
+  const ord = (r) => Number(r.menu_order) || 0;
+  const top = rows.filter((r) => !(Number(r.master_id) > 0)).sort((a, b) => ord(a) - ord(b));
+  const byParent = new Map();
+  for (const r of rows) if (Number(r.master_id) > 0) { const k = String(r.master_id); if (!byParent.has(k)) byParent.set(k, []); byParent.get(k).push(r); }
+  const list = [];
+  const add = (r, under) => {
+    const o = { name: r.menu_name, link: r.menu_link == null ? "" : r.menu_link };
+    if (under) o.under = under;
+    if (menuItemShown(r.menu_display) === "0") o.hidden = true;
+    list.push(o);
+    const key = r.menu_item_id != null ? String(r.menu_item_id) : r.default_menu_item_id != null ? String(r.default_menu_item_id) : "";
+    for (const c of (key && byParent.get(key) || []).sort((a, b) => ord(a) - ord(b))) add(c, r.menu_name);
+  };
+  for (const r of top) add(r, "");
+  const out = { items: list.slice(0, SB_MENU_ITEMS_CAP), items_total: total, items_menu_id: Number(menuId) };
+  if (total > out.items.length) out.items_note = `The first ${out.items.length} of ${total}: listMenuItems property=[menu_id,is_default] property_value=[${menuId},${def}] lists them all.`;
+  return out;
+}
+
+// listMenuItems filtered by menu_name (an item's label) that matches no item, where the value is the name of exactly one
+// menu, the site's own or a default, or else its title: that menu's items, as a menu_id filter lists them, with
+// menu_from_name saying so. Two or more menus of that name or title: no items, and menu_from_name lists them all.
+// listMenus filtered by menu_name that matches no menu: the menus titled so, with menu_from_title saying so.
+// get(query) reads menu items or menus by path. null when it is not that case, so the answer stays as it was.
+async function _menuNameAsMenu(get, args, body, tool = "listMenuItems") {
+  const empty = body && ((body.status === "success" && Array.isArray(body.message) && !body.message.length) || (body.status === "error" && / not found$/.test(String(body.message))));
+  if (!empty || Number(args && args.page) > 1) return null;
+  const one = (v) => (Array.isArray(v) ? (v.length === 1 ? v[0] : undefined) : v);
+  const prop = one(args && args.property), val = one(args && args.property_value), op = one(args && args.property_operator);
+  if (String(prop == null ? "" : prop).trim().toLowerCase() !== "menu_name" || typeof val !== "string" || !val.trim()) return null;
+  if (op != null && op !== "" && !["eq", "=", "equals"].includes(String(op).trim().toLowerCase())) return null;
+  const name = val.trim();
+  const menus = async (col) => {
+    let m;
+    try { m = _sbBody(await get("/api/v2/menus/get", { property: col, property_value: name, property_operator: "eq", limit: 25 })); } catch { return null; }
+    if (m && m.status === "error" && / not found$/.test(String(m.message))) return [];
+    return m && m.status === "success" && Array.isArray(m.message) ? m.message.filter((r) => r && String(r[col]).trim().toLowerCase() === name.toLowerCase()) : null;
+  };
+  const byName = tool === "listMenus" ? [] : await menus("menu_name");
+  if (byName === null) return null;
+  const byTitle = byName.length ? null : await menus("menu_title");
+  if (byTitle && tool === "listMenus") {
+    if (!byTitle.length) return null;
+    return Object.assign({}, body, { status: "success", message: byTitle, total: byTitle.length, menu_from_title: { note: `No menu is named "${name}" (menu_name is a menu's internal name). ${byTitle.length === 1 ? "This menu is" : `These ${byTitle.length} menus are`} titled "${name}".` } });
+  }
+  const rows = byName.length ? byName : byTitle || [];
+  const own = rows.filter((r) => r.menu_id != null && r.menu_id !== "");
+  const found = own.length ? own : rows;
+  if (!found.length) return null;
+  const col = byName.length ? "name" : "title";
+  if (found.length > 1) return { status: "success", message: [], total: 0, menu_from_name: { menus: found.map((r) => ({ menu_id: r.menu_id != null && r.menu_id !== "" ? Number(r.menu_id) : null, default_menu_id: Number(r.default_menu_id) > 0 ? Number(r.default_menu_id) : null, is_default: !(r.menu_id != null && r.menu_id !== ""), menu_name: r.menu_name, menu_title: r.menu_title })),
+    note: `No menu item is labelled "${name}" (menu_name filters an item's label). ${found.length} menus have the ${col} "${name}": list one's items with listMenuItems property=[menu_id,is_default] property_value=[its menu_id,false], for a default [its default_menu_id,true], or ask the user which one.` } };
+  const row = found[0];
+  const isDefault = !(row.menu_id != null && row.menu_id !== "");
+  const id = isDefault ? (Number(row.default_menu_id) > 0 ? String(row.default_menu_id) : "") : String(row.menu_id);
+  if (!id) return null;
+  const q = { property: ["menu_id", "is_default"], property_value: [id, isDefault ? "true" : "false"], property_operator: ["=", "="] };
+  for (const k of ["limit", "page", "order_column", "order_type"]) if (args[k] !== undefined) q[k] = args[k];
+  let b;
+  try { b = await get("/api/v2/menu_items/get", q); } catch { return null; }
+  b = _sbBody(b);
+  if (b && b.status === "error" && / not found$/.test(String(b.message))) b = { status: "success", message: [], total: 0, current_page: 1, total_pages: 1, next_page: "", prev_page: "" };
+  if (!b || b.status !== "success" || !Array.isArray(b.message)) return null;
+  b.menu_from_name = { menu_name: row.menu_name, menu_title: row.menu_title, menu_id: Number(id), is_default: isDefault,
+    note: `No menu item is labelled "${name}" (menu_name filters an item's label). ${byName.length ? `"${row.menu_name}" is the name` : `"${name}" is the title`} of a menu${isDefault ? ", a default the site has no copy of" : ""}, so these are its items, as listMenuItems property=[menu_id,is_default] property_value=[${id},${isDefault}] lists them.` };
+  return b;
 }
 
 async function _searchByNameOnce(config, args, gate) {
@@ -9678,6 +9782,7 @@ async function _searchByNameOnce(config, args, gate) {
     if (k.nickname) o.nickname = row[k.nickname];
     if (row.is_default !== undefined) o.is_default = row.is_default === true || String(row.is_default) === "1" || row.is_default === "true";
     if (row.has_default !== undefined) o.has_default = row.has_default === true;
+    if (k.kind === "menu") { const own = id !== null ? id : Number(row.default_menu_id); if (own > 0) _sbMenuItemsId.set(o, { id: String(own), def: id === null }); }
     if (exact && (hit(row[k.name]) || (k.title && hit(row[k.title])) || (k.nickname && hit(row[k.nickname])))) { seen.add(key); matches.push(o); return; }
     if (!exact || !others.has(key)) others.set(key, o);
   };
@@ -13809,6 +13914,11 @@ async function main() {
         delete result.body.total_pages;
         delete result.body.next_page;
         delete result.body.prev_page;
+      }
+
+      if (name === "listMenuItems" || name === "listMenus") {
+        const asMenu = await _menuNameAsMenu((path, q) => makeRequest(config, "GET", path, q, null), args || {}, result.body, name);
+        if (asMenu) result.body = asMenu;
       }
 
       // Apply lean-response shaping. Reads honor include_* flags; writes

@@ -65,9 +65,10 @@ Supports pagination.
 | `breadcrumb` | string | Breadcrumb label |
 | `content_menu` | string | Menu section this page belongs to |
 | `nickname` | string | Human-readable label in admin panel |
-| `content_order` | integer | Sort order within menu/section |
+| `content_order` | integer | Digital-product gate, not a sort order: `0` = public; any other number = only buyers of that product can view |
+| `multiple_content_order` | text | Digital product IDs from the admin's digital-product option; when filled it replaces `content_order`. Empty = no lock |
 | `content` | text | Main HTML body — supports `[widget=Name]` shortcodes and template tokens |
-| `content_footer` | text | Additional HTML below main content |
+| `content_footer` | text | Members-only gate, not HTML: `""` = public; `"1"` = members only |
 | `content_active` | integer | 1 = active, 0 = hidden |
 | `show_form` | integer | 1 = show contact form, 0 = hide |
 | `form_name` | string | Form slug to render if `show_form` is enabled |
@@ -115,7 +116,7 @@ Supports pagination.
 | `h2_font_color` | string | Hero H2 color |
 | `linked_post_type` | string | Linked post type |
 | `linked_post_category` | string | Linked post category |
-| `private_page_select` | string | Access control setting |
+| `private_page_select` | string | Not an access setting: saved but never read. Access is `content_footer`, `content_order` and `multiple_content_order` |
 | `page_render_widget` | string | Widget ID to render as page content |
 
 ## Valid `seo_type` values

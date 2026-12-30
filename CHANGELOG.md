@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.828] - 2026-12-30
+
+### Added
+
+- `listMenuItems`: filtered by `menu_name` with a value that is no item's label but the name of one menu (the site's own or a default), it answers with that menu's items, as `menu_id` lists them, and `menu_from_name` says so. A label that matches answers as before.
+- `listMenuItems` and `listMenus`: filtered by `menu_name` with a value that matches no item (or no menu) but is a menu's title, they answer as for that menu: `listMenuItems` with its items, `listMenus` with every menu of that title (`menu_from_title`). Two or more menus of one title: `listMenuItems` lists them all in `menu_from_name.menus` and picks no items.
+- `searchByName`: a menu it names (a match, or `closest`) carries its `items` (label, link, parent, hidden; at most 25) and `items_menu_id`, the `menu_id` `listMenuItems` takes for them. `id` stays null for a default.
+
+### Fixed
+
+- `getWebPage`, `createWebPage`, `updateWebPage`: how a page is opened to everyone or kept for members, and which fields clear a lock, is described as the site reads it. A lean page read returns the fields that lock a page while they lock it.
+
 ## [6.59.827] - 2026-12-30
 
 ### Changed
