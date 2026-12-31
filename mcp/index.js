@@ -9941,8 +9941,12 @@ async function _searchByNameOnce(config, args, gate) {
     const looseWanted = new Set(words.map((w) => _nameKey(w, true)).filter(Boolean));
     const looseHit = (v) => v != null && (looseWanted.has(_nameKey(v, true)) || looseWanted.has(_nameKey(String(v).replace(KIND_WORD_RE, ""), true)));
     const namedBy = (h) => [...others.values()].filter((o) => ofKind(o) && !(o.id === null && owned.has(o.kind + ":" + norm(o.name))) && [o.name, o.title, o.nickname].some(h));
-    const exact = namedBy(hit);
-    const loose = exact.length ? [] : namedBy(looseHit);
+    const asNamed = namedBy(hit);
+    const loose = asNamed.length ? [] : namedBy(looseHit);
+    // Nothing has the name either way: a record whose full name reads the same with each underscore as a space.
+    const spaced = (v) => norm(String(v ?? "").replace(/_/g, " "));
+    const full = forms.map((f) => spaced(f.full)).filter(Boolean);
+    const exact = asNamed.length || loose.length ? asNamed : namedBy((v) => full.includes(spaced(v)));
     if (exact.length) {
       out.matches = exact;
       const also = [...new Set(exact.map((m) => m.kind))];

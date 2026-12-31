@@ -5,7 +5,12 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [6.59.832] - 2026-12-31
+
+### Fixed
+
+- `searchByName`: when nothing matches, a record whose whole name, title or nickname is the same with underscores read as spaces is the match, so "contact form" finds the form `contact_form`.
+- `replace`: the tool descriptions say that entries run in order and that `nth` counts in the text as the earlier entries left it, so several equal spots are changed by sending the last one first.
 
 ## [6.59.831] - 2026-12-31
 

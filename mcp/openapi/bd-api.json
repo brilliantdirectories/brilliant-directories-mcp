@@ -4234,7 +4234,7 @@
                   },
                   "replace": {
                     "type": "array",
-                    "description": "Change part of post_content: [{find, with}]. When less than half of it changes, send replace entries, each find copied exactly from the field as read: a whole field sent back is written out in full, every unchanged line included. If find occurs more than once, add nth (1 = first) or all:true. All or nothing; returns an undo.",
+                    "description": "Change part of post_content: [{find, with}]. When less than half of it changes, send replace entries, each find copied exactly from the field as read: a whole field sent back is written out in full, every unchanged line included. If find occurs more than once, add nth (1 = first) or all:true. Entries run in order, and nth counts in the text as the earlier entries left it: to change several equal spots, send the last one first. All or nothing; returns an undo.",
                     "items": {
                       "type": "object",
                       "properties": {
@@ -4688,7 +4688,7 @@
                   },
                   "replace": {
                     "type": "array",
-                    "description": "Change part of group_desc: [{find, with}]. When less than half of it changes, send replace entries, each find copied exactly from the field as read: a whole field sent back is written out in full, every unchanged line included. If find occurs more than once, add nth (1 = first) or all:true. All or nothing; returns an undo.",
+                    "description": "Change part of group_desc: [{find, with}]. When less than half of it changes, send replace entries, each find copied exactly from the field as read: a whole field sent back is written out in full, every unchanged line included. If find occurs more than once, add nth (1 = first) or all:true. Entries run in order, and nth counts in the text as the earlier entries left it: to change several equal spots, send the last one first. All or nothing; returns an undo.",
                     "items": {
                       "type": "object",
                       "properties": {
@@ -5347,7 +5347,7 @@
                   },
                   "replace": {
                     "type": "array",
-                    "description": "Change part of a code field or `profile_tab`: [{field, find, with}]. Leave out field to change the one field that holds find. When less than half of a field changes, send replace entries, each find copied exactly from the field as read: a whole field sent back is written out in full, every unchanged line included. If find occurs more than once, add nth (1 = first) or all:true. All or nothing; returns an undo.",
+                    "description": "Change part of a code field or `profile_tab`: [{field, find, with}]. Leave out field to change the one field that holds find. When less than half of a field changes, send replace entries, each find copied exactly from the field as read: a whole field sent back is written out in full, every unchanged line included. If find occurs more than once, add nth (1 = first) or all:true. Entries run in order, and nth counts in the text as the earlier entries left it: to change several equal spots, send the last one first. All or nothing; returns an undo.",
                     "items": {
                       "type": "object",
                       "properties": {
@@ -5802,7 +5802,7 @@
                   },
                   "replace": {
                     "type": "array",
-                    "description": "With copy_of: change part of the copied code: [{field, find, with}]. Leave out field to change the one field that holds find. If find occurs more than once, add nth (1 = first) or all:true.",
+                    "description": "With copy_of: change part of the copied code: [{field, find, with}], each find copied exactly from the field as read. Leave out field to change the one field that holds find. If find occurs more than once, add nth (1 = first) or all:true. Entries run in order, and nth counts in the text as the earlier entries left it: to change several equal spots, send the last one first.",
                     "items": {
                       "type": "object",
                       "properties": {
@@ -5906,7 +5906,7 @@
                   },
                   "replace": {
                     "type": "array",
-                    "description": "Change part of a code field: [{field, find, with}]. Leave out field to change the one field that holds find. When less than half of a field changes, send replace entries, each find copied exactly from the field as read: a whole field sent back is written out in full, every unchanged line included. If find occurs more than once, add nth (1 = first) or all:true. All or nothing; returns an undo.",
+                    "description": "Change part of a code field: [{field, find, with}]. Leave out field to change the one field that holds find. When less than half of a field changes, send replace entries, each find copied exactly from the field as read: a whole field sent back is written out in full, every unchanged line included. If find occurs more than once, add nth (1 = first) or all:true. Entries run in order, and nth counts in the text as the earlier entries left it: to change several equal spots, send the last one first. All or nothing; returns an undo.",
                     "items": {
                       "type": "object",
                       "properties": {
@@ -10194,7 +10194,7 @@
       "get": {
         "operationId": "searchByName",
         "summary": "Find a record by the name the user wrote: menus, forms, widgets, sidebars, pages, email templates, membership plans, single image posts and multi image posts in one call.",
-        "description": "name: the user's words for the record exactly as written. kind: the kind the user means; post covers single image posts and multi image posts. matches: each record whose name, title or nickname equals the words, ignoring case, each side also without a last word that names a kind (menu, nav, navigation, navbar, form, widget, sidebar, page, email, template, plan, post, article, album, gallery). With kind, or when that last word names a kind, matches holds only those kinds (both, when they differ), and a record of another kind with that name is listed first in similar. Columns per kind: menu menu_name and menu_title; form form_name and form_title; widget widget_name; sidebar name; page filename, title and nickname; email template email_name and email_subject; membership plan subscription_name; single image post post_filename and post_title; multi image post group_filename and group_name. Each match has kind, id and name, plus title and nickname where its kind has them; menus, forms, widgets and sidebars also have is_default and has_default: id null is a default, which a site cannot delete; has_default true is the site's copy of a default. matches with more than one kind: ask the user which one. No matches: no record of that name in the kinds searched. similar then lists up to 5 records, best first: a record of another kind with that exact name, then records of the searched kinds with a score from 0.5 to 1 for how close their words are to the user's (typos, missing, extra and reordered words). closest is the one record of the searched kinds clearly closest: score 0.8 or more, and 0.15 above the next. not_checked lists the kinds this API key cannot read.",
+        "description": "name: the user's words for the record exactly as written. kind: the kind the user means; post covers single image posts and multi image posts. matches: each record whose name, title or nickname equals the words, ignoring case, each side also without a last word that names a kind (menu, nav, navigation, navbar, form, widget, sidebar, page, email, template, plan, post, article, album, gallery); when there is none, even with curly quotes and dashes read as plain ones and emoji and arrows set aside, a record whose whole name, title or nickname equals all the words with underscores read as spaces. With kind, or when that last word names a kind, matches holds only those kinds (both, when they differ), and a record of another kind with that name is listed first in similar. Columns per kind: menu menu_name and menu_title; form form_name and form_title; widget widget_name; sidebar name; page filename, title and nickname; email template email_name and email_subject; membership plan subscription_name; single image post post_filename and post_title; multi image post group_filename and group_name. Each match has kind, id and name, plus title and nickname where its kind has them; menus, forms, widgets and sidebars also have is_default and has_default: id null is a default, which a site cannot delete; has_default true is the site's copy of a default. matches with more than one kind: ask the user which one. No matches: no record of that name in the kinds searched. similar then lists up to 5 records, best first: a record of another kind with that exact name, then records of the searched kinds with a score from 0.5 to 1 for how close their words are to the user's (typos, missing, extra and reordered words). closest is the one record of the searched kinds clearly closest: score 0.8 or more, and 0.15 above the next. not_checked lists the kinds this API key cannot read.",
         "tags": [
           "Search"
         ],
@@ -10312,7 +10312,7 @@
                   },
                   "replace": {
                     "type": "array",
-                    "description": "Change part of website_css, website_head or website_footer: [{field, find, with}]. Leave out field to change the one field that holds find. When less than half of a field changes, send replace entries, each find copied exactly from the field as read: a whole field sent back is written out in full, every unchanged line included. If find occurs more than once, add nth (1 = first) or all:true. All or nothing; returns an undo.",
+                    "description": "Change part of website_css, website_head or website_footer: [{field, find, with}]. Leave out field to change the one field that holds find. When less than half of a field changes, send replace entries, each find copied exactly from the field as read: a whole field sent back is written out in full, every unchanged line included. If find occurs more than once, add nth (1 = first) or all:true. Entries run in order, and nth counts in the text as the earlier entries left it: to change several equal spots, send the last one first. All or nothing; returns an undo.",
                     "items": {
                       "type": "object",
                       "properties": {
@@ -11750,7 +11750,7 @@
                   },
                   "replace": {
                     "type": "array",
-                    "description": "Change part of content, content_css, content_head or content_footer_html: [{field, find, with}]. When less than half of a field changes, send replace entries, each find copied exactly from the field as read: a whole field sent back is written out in full, every unchanged line included. If find occurs more than once, add nth (1 = first) or all:true. All or nothing; returns an undo. No need to read or resend the field.",
+                    "description": "Change part of content, content_css, content_head or content_footer_html: [{field, find, with}]. When less than half of a field changes, send replace entries, each find copied exactly from the field as read: a whole field sent back is written out in full, every unchanged line included. If find occurs more than once, add nth (1 = first) or all:true. Entries run in order, and nth counts in the text as the earlier entries left it: to change several equal spots, send the last one first. All or nothing; returns an undo. No need to read or resend the field.",
                     "items": {
                       "type": "object",
                       "properties": {
