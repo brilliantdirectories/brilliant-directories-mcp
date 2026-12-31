@@ -294,7 +294,7 @@ Required values on a `createForm` for a Standard public form:
 - `field_order` = body's last value + 10 / +20 / +30. **All fields step by 10 (body AND tail).**
 - Order: `Button`-last is hard-required; ReCaptcha-vs-HoneyPot order between them is flexible.
 - `ReCaptcha` / `HoneyPot`: send only `field_type` + `field_order`. Omit `field_required` and all 5 view-flag columns — BD auto-handles them.
-- `Button`: `input_class` required, pattern `btn btn-lg btn-block <variant>` (Bootstrap variant or site-CSS class).
+- `Button`: `input_class` required, pattern `btn btn-lg btn-block btn-<variant>` (or a site-CSS class); variants and colors: see `createFormField` `input_class`.
 - Exactly one submit element per form (Button or Custom-coded) — agent-checked, see § Wrapper-enforced invariants → Agent-side responsibilities.
 
 **Lead-saving class** has its own tail pattern — see § Lead-match special case. **Member-dashboard class** has NO security tail (auth-gated) — see § Member-dashboard special case.
@@ -1345,7 +1345,7 @@ Enum silent-accept (applies across resources). BD's API does NOT strictly valida
 
 ### Rule: Cache refresh
 
-**Cache refresh.** `createWebPage` / `updateWebPage` / `createWidget` / `updateWidget` / `updatePostType` auto-flush cache server-side — response carries `auto_cache_refreshed: true` when the flush succeeded, `auto_cache_refresh: "scheduled"` when it is queued to run shortly together with other writes, `false` + `auto_cache_refresh_error` when it didn't. On `false`, retry `refreshSiteCache` once; on `true` or `"scheduled"`, do nothing. For Menus / Categories, call `refreshSiteCache` once after a batch of edits so public nav / directory pages reflect the changes.
+**Cache refresh.** `createWebPage` / `updateWebPage` / `createWidget` / `updateWidget` / `deleteWidget` / `updatePostType` and all menu and menu item tools auto-flush cache server-side — response carries `auto_cache_refreshed: true` when the flush succeeded, `auto_cache_refresh: "scheduled"` when it is queued to run shortly together with other writes, `false` + `auto_cache_refresh_error` when it didn't. On `false`, retry `refreshSiteCache` once; on `true` or `"scheduled"`, do nothing. For Categories, call `refreshSiteCache` once after a batch of edits so directory pages reflect the changes.
 
 ### Rule: No scaffolding tags
 

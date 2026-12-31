@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.831] - 2026-12-31
+
+### Fixed
+
+- `getDesignSettings` lists the site widget's own rules for a hero part when that widget wins over the hero settings, hover and pressed colors included, so they can be changed in one save. The list holds up to 3,000 characters of rules and says how many were left out.
+- Form buttons: the texts for `input_class` say that the button colors come from the site's theme, and how to give one form's button an exact color.
+- Homepage search box: when a corner rule for one part is refused, the message names the call that saves it.
+- After menu edits no separate `refreshSiteCache` call is needed; the menu tools refresh by themselves.
+
 ## [6.59.830] - 2026-12-30
 
 ### Fixed

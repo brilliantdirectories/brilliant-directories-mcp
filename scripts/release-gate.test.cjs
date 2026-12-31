@@ -62,11 +62,16 @@ check('npm releases are never recorded by hand (npm itself says what is out)', !
 const yml = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'release.yml'), 'utf8');
 const gateAt = yml.indexOf('node scripts/release-gate.cjs check npm --version'), pubAt = yml.indexOf('npm publish --provenance');
 check('release.yml runs the gate before npm publish', gateAt > 0 && pubAt > gateAt);
-const hosted = path.join(__dirname, '..', '..', 'brilliant-directories-mcp-hosted', 'package.json');
-if (fs.existsSync(hosted)) {
-  const d = JSON.parse(fs.readFileSync(hosted, 'utf8')).scripts.deploy;
-  check('the Worker deploy checks the gate before wrangler and records after', /release-gate\.cjs check worker.*&& .*wrangler deploy && .*release-gate\.cjs record worker/.test(d));
-}
+// The Worker deploy is scripts/deploy.mjs in the hosted package: the gate check, then wrangler deploy, then the record.
+const deploy = path.join(__dirname, '..', '..', 'brilliant-directories-mcp-hosted', 'scripts', 'deploy.mjs');
+if (fs.existsSync(deploy)) {
+  const d = fs.readFileSync(deploy, 'utf8');
+  // Each step is matched from the start of its line, so a commented-out step counts as missing.
+  const at = (re) => { const m = re.exec(d); return m ? m.index : -1; };
+  const checkAt = at(/^[ \t]*node\(GATE, "check", "worker"/m), upAt = at(/^[ \t]*(?:const \w+ = )?(?:await )?wrangler\(\["deploy"/m), recAt = at(/^[ \t]*node\(GATE, "record", "worker"/m);
+  check('deploy.mjs points GATE at release-gate.cjs', /const GATE = "[^"]*release-gate\.cjs"/.test(d));
+  check('the Worker deploy checks the gate before wrangler and records after', checkAt > 0 && upAt > checkAt && recAt > upAt);
+} else check('the hosted deploy.mjs is where this test looks for it', false);
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(failed ? failed + ' FAILED' : 'ALL PASS');
 process.exit(failed ? 1 : 0);

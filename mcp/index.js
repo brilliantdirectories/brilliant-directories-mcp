@@ -1238,7 +1238,7 @@ function pcssValidate(args, lim) {
     if (cols) refused.push(`\`${cols.selector.slice(0, 160)}\` puts the hero search fields side by side on phones as well: under 768px the search recipe stacks every field and the button full width, one per row. Send the same rule inside media "@media (min-width: 768px)" (or 992px), or use the recipe: button_below puts the fields in one row over a full-width button.`);
     const bw = entries.find((e) => e.decls.length && pcssHeroBtnWidth(e.selector, e.decls, e.media));
     const corner = args.user_named !== true && entries.find((e) => e.decls.length && pcssHeroCorner(e.selector, e.decls, e.media));
-    if (corner) refused.push(`\`${corner.selector.slice(0, 160)}\` sets the corners of the hero search bar, a field or the button. The search recipe rounds all of them from one radius value and fits the fields and the button inside the bar's corner, at every width; a hand corner on one of them breaks that fit. The corners at every width come from the recipe's radius value (updatePageCss {recipe: "hero.search_box", values: {radius}}; 0 is square). Send a corner rule here only when the user asked for that shape, with user_named: true.`);
+    if (corner) refused.push(`\`${corner.selector.slice(0, 160)}\` sets the corners of the hero search bar, a field or the button. If the user asked for that shape on this part only, call updatePageCss with the same rule, its radius marked !important, and user_named: true next to rules. If they asked for it on the whole search bar, use the recipe's radius value instead (updatePageCss {recipe: "hero.search_box", values: {radius}}; 0 is square): it changes the bar, the fields and the button together and keeps them fitting at every width.`);
     // A shape the user named still stops at 992px: under it the bar stacks into a card, and one rounded side makes it lopsided.
     const narrow = args.user_named === true && entries.find((e) => e.decls.length && !pcssWide(e.media) && pcssHeroUneven(e.selector, e.decls));
     if (narrow) refused.push("`" + narrow.selector.slice(0, 160) + "` gives the hero search bar, a field or the button corners of different sizes on screens under 992px, where the search stacks into a card of rows: one side rounded and the other square makes that card lopsided. Send the same rule inside media \"@media (min-width: 992px)\" with user_named: true; the one-row bar takes the shape and the stacked card keeps the recipe's even corners.");
@@ -4628,6 +4628,8 @@ async function getDesignSettings(config, args) {
       const one = `${at.place} sets ${r.rule} { ${r.sets} }. Change it: ${at.fix}.`;
       x.overridden_by = x.overridden_by ? `${x.overridden_by} Also: ${one}` : `${lead}: ${one}`;
     }
+    const wr = wc && /^hero\./.test(b.id) ? udsWidgetRules(wc, wc.cssOf) : [];
+    if (wr.length) out.widget_rules = wr;
   }
   return out;
 }
@@ -5523,7 +5525,7 @@ async function udsWidgetCss(config, changed) {
           if (!e.c && flat(d[2]) === flat(c.after || got.values[c.name])) continue;
           if (out.some((o) => o.setting === c.name && o.rule === part && JSON.stringify(o.where) === JSON.stringify(src.where))) continue;
           if (sets.length > 140) continue;
-          out.push(Object.assign({ setting: c.name }, { where: src.where, rule: part.slice(0, 160), sets }, /!important/i.test(d[2]) ? { important: true } : {}, e.c ? { choice: true } : {}));
+          out.push(Object.defineProperty(Object.assign({ setting: c.name }, { where: src.where, rule: part.slice(0, 160), sets }, /!important/i.test(d[2]) ? { important: true } : {}, e.c ? { choice: true } : {}), "hit", { value: keys.find((k) => udsSelHit(k, part)) }));
         }
       }
     }
@@ -5531,7 +5533,64 @@ async function udsWidgetCss(config, changed) {
   out.sort((a, b) => Number(!!b.important) - Number(!!a.important));
   const per = {};
   const kept = out.filter((o) => (per[o.setting] = (per[o.setting] || 0) + 1) <= 40);
+  if (kept.length) Object.defineProperty(kept, "cssOf", { value: (where) => (sources.find((s) => JSON.stringify(s.where) === JSON.stringify(where)) || {}).css });
   return kept.length ? kept : null;
+}
+
+// A site widget's rule that beats a hero setting: every rule that widget has on the same part (the base rule, its
+// :hover/:focus and :active states, inside @media too), exactly as stored, once per widget and part, so one updateWidget
+// save can change them all. Whole rules up to UDS_WRULES_MAX characters in all; past that the answer says what it left out.
+const UDS_WRULES_MAX = 3000;
+function udsWidgetRules(wc, cssOf) {
+  const groups = new Map();
+  for (const r of wc || []) {
+    if (!r.where || !r.where.widget_id) continue;
+    // The setting's own selector the winner hit (.btn_home_search in .hero-go.btn_home_search) finds the part's other rules.
+    const k0 = r.hit && r.hit.toks.length ? r.hit : udsSelKey(r.rule, "color");
+    if (!k0 || !k0.toks.length) continue;
+    const field = r.where.field || "widget_style";
+    const k = `${r.where.widget_id}|${field}|${k0.toks.slice().sort().join("")}`;
+    const g = groups.get(k) || groups.set(k, { r, field, key: { toks: k0.toks, tag: null, anc: null, ctx: [] }, settings: [] }).get(k);
+    if (!g.settings.includes(r.setting)) g.settings.push(r.setting);
+  }
+  const out = [];
+  let room = UDS_WRULES_MAX;
+  const listed = new Map();
+  for (const g of groups.values()) {
+    const wf = `${g.r.where.widget_id}|${g.field}`;
+    if (!listed.has(wf)) { const css = String(cssOf(g.r.where) || ""); listed.set(wf, { css, scan: css ? pcssScan(css) : null, e: null, rules: new Set() }); }
+    const had = listed.get(wf);
+    const { css, scan } = had;
+    if (!scan || scan.error) continue;
+    const all0 = scan.rules
+      .filter((x) => pcssSplitCommas(String(x.sel)).some((s) => udsSelHit(g.key, s.replace(/\s+/g, " ").trim())))
+      .map((x) => {
+        // As stored, from after any PHP or <style> tag in front of the selector; the at-rule it sits in on a label line above.
+        const t = css.slice(x.selStart, x.end);
+        const m = /^[\s\S]*(?:\?>|<\/?style\b[^>]*>)\s*/i.exec(t.slice(0, t.indexOf("{")));
+        return (x.at ? `(inside ${x.at})\n` : "") + (m ? t.slice(m[0].length) : t);
+      });
+    // A rule already listed for this widget's field (one part reached through another of its selectors) is listed once.
+    const all = all0.filter((t) => !had.rules.has(t));
+    all0.forEach((t) => had.rules.add(t));
+    if (!all.length) { if (had.e) for (const n of g.settings) if (!had.e.settings.includes(n)) had.e.settings.push(n); continue; }
+    const shown = [];
+    const left = [];
+    for (const t of all) { if (t.length + 2 > room) { left.push(t); continue; } shown.push(t); room -= t.length + 2; }
+    const id = g.r.where.widget_id;
+    const e = {
+      widget_id: id,
+      widget: g.r.where.widget,
+      field: g.field,
+      settings: g.settings,
+      note: `${left.length ? "The rules" : "Every rule"} site widget ${id} has on ${g.r.rule}${left.length ? " that fit here" : ""}, as stored in its ${g.field}. Its hover, focus and active states belong to the same colour change: change the old colour in all of them in one updateWidget {widget_id: ${id}, replace:[{field:"${g.field}", find, with}, ...]} save, one entry per declaration; a state left out keeps the old colour. Each find must occur once in the ${g.field}: include the property or the selector text, not the colour alone.`,
+      rules: shown.join("\n\n"),
+    };
+    if (left.length) e.not_shown = `${left.length} more rule${left.length > 1 ? "s" : ""} on this part (${left.reduce((n, t) => n + t.length, 0)} characters) not shown here: getWidget {widget_id: ${id}} shows the whole ${g.field}.`;
+    if (!had.e) had.e = e;
+    out.push(e);
+  }
+  return out;
 }
 
 // The block of the map a field belongs to.
