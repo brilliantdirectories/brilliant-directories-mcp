@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.830] - 2026-12-30
+
+### Fixed
+
+- `updateWidget` without `widget_id` finds a site's own widget by `widget_name` and updates it, for every kind of change, and `saved_widget` in the answer names the widget it saved. The name never renames the widget: renaming needs `widget_id`. With whole fields, a name that fits two widgets, a disabled copy or no widget is refused with the reason, and so is a call with nothing to change.
+- `updatePostType` offers `profile_tab`, the name of a post type's tab on member profiles and in the Global Website Search and Personal Post Feed add-ons, and describes `category_tab` as what it is: the tab name on the built-in search page that shows several post types as tabs.
+- `updatePostType` `replace` also edits `profile_tab`, so a label inside code changes while the code stays.
+- `updatePostType` refuses a `profile_tab` longer than 255 characters, sent whole or made by `replace`, instead of saving a value the database may cut.
+- `listPostTypes` and `getPostType` return `profile_tab` without `include_extras`.
+
 ## [6.59.829] - 2026-12-30
 
 ### Fixed

@@ -2357,7 +2357,9 @@ async function heroWriteGuard(config, tool, args) {
   }
   const named = typeof args.widget_name === "string" ? args.widget_name.trim() : "";
   if ([named, current, typeof args.copy_of === "string" ? args.copy_of.trim() : ""].some((n) => dsfKey(n) === dsfKey(HERO_LAYOUT) || dsfKey(n) === dsfKey("DISABLED - " + HERO_LAYOUT))) return [HERO_LAYOUT_NO];
-  if (/^DISABLED - /i.test(current) && (named === "" || /^DISABLED - /i.test(named))) return [`${current} is a disabled copy: BD prints no widget whose name starts with "DISABLED - ", so a change to it shows nowhere. Change the widget the page prints.`];
+  // Without widget_id the name sent is the widget that is written to.
+  const target = current || (tool === "updateWidget" && !/^\d+$/.test(String(args.widget_id ?? "")) ? named : "");
+  if (/^DISABLED - /i.test(target) && (named === "" || /^DISABLED - /i.test(named))) return [`${target} is a disabled copy: BD prints no widget whose name starts with "DISABLED - ", so a change to it shows nowhere. Change the widget the page prints.`];
   if (DS_EXTRA.some((n) => dsfKey(n) === dsfKey(current || named))) return null;
   const text = ["widget_data", "widget_style", "widget_javascript"].map((f) => (typeof args[f] === "string" ? args[f] : "")).join("\n") + (Array.isArray(args.replace) ? args.replace.map((e) => (e && typeof e.with === "string" ? e.with : "")).join("\n") : "");
   return HERO_EXTRA_SC.test(text) ? [HERO_EXTRA_NO] : null;
@@ -3302,7 +3304,9 @@ function dsfReplacePlan(row, list, fields = DSF_REPLACE_FIELDS, sent) {
   for (const f of Object.keys(cur)) {
     const a = orig[f];
     const b = cur[f];
-    if (!b.trim()) { problems.push(fields === POST_TYPE_CODE_BUNDLE && f !== "comments_code" ? `${f} would be empty: send the field itself as a single space (not through replace) to render nothing; _clear_fields puts the field back on the default.` : `${f} would be empty: clear it with _clear_fields instead.`); continue; }
+    if (!b.trim()) { problems.push(fields === POST_TYPE_REPLACE_FIELDS && f !== "comments_code" && f !== "profile_tab" ? `${f} would be empty: send the field itself as a single space (not through replace) to render nothing; _clear_fields puts the field back on the default.` : `${f} would be empty: clear it with _clear_fields instead.`); continue; }
+    const long = f === "profile_tab" ? profileTabTooLong(b) : "";
+    if (long) problems.push(long);
     const tags = (t, re) => (t.match(re) || []).length;
     if (f === "widget_data" && (tags(b, /<script\b/gi) > tags(a, /<script\b/gi) || tags(b, /<style\b/gi) > tags(a, /<style\b/gi))) problems.push("widget_data cannot gain <script> or <style>: put JS in widget_javascript and CSS in widget_style.");
     if (f === "widget_style" && tags(b, /<\/?style\b/gi) > tags(a, /<\/?style\b/gi)) problems.push("widget_style is raw CSS: no <style> tags.");
@@ -3471,12 +3475,12 @@ async function replaceReadBack(config, rp) {
 async function postTypeReplacePrepare(config, args) {
   const id = args.data_id;
   if (id === undefined || id === null || !/^\d+$/.test(String(id))) return { problems: ["replace needs data_id."] };
-  if (Array.isArray(args.replace)) for (const f of POST_TYPE_CODE_BUNDLE) if (Object.prototype.hasOwnProperty.call(args, f) && args.replace.some((e) => e && e.field === f)) return { problems: [`${f}: send the whole field or replace entries for it, not both.`] };
+  if (Array.isArray(args.replace)) for (const f of POST_TYPE_REPLACE_FIELDS) if (Object.prototype.hasOwnProperty.call(args, f) && args.replace.some((e) => e && e.field === f)) return { problems: [`${f}: send the whole field or replace entries for it, not both.`] };
   let r = null;
   try { r = await makeRequest(config, "GET", `/api/v2/data_categories/get/${id}`, null, null); } catch { r = null; }
   const row = r && r.status === 200 && r.body && r.body.status === "success" ? (Array.isArray(r.body.message) ? r.body.message[0] : r.body.message) : null;
   if (!row || typeof row !== "object" || !row.data_id) return { problems: [`Post type ${id} could not be read; replace needs the stored code.`] };
-  const plan = dsfReplacePlan(row, args.replace, POST_TYPE_CODE_BUNDLE, args);
+  const plan = dsfReplacePlan(row, args.replace, POST_TYPE_REPLACE_FIELDS, args);
   if (plan.problems) return plan;
   delete args.replace;
   Object.assign(args, plan.fields);
@@ -3513,8 +3517,20 @@ function replaceUndoAsSent(rp, args) {
   return { [key]: rp.undo[key], replace: list };
 }
 
+// More than one site widget has the name: it cannot stand in for widget_id.
+function wcMany(name) {
+  return `More than one site widget is named ${name}: send the widget_id of the one to change. A site widget's name stands in for widget_id only when one site widget has it; renaming needs widget_id.`;
+}
 function wcNeeds(name) {
   return `${name} is BD's widget: add customize:true, which creates this site's own copy of BD's widget with your changes; that copy stops receiving BD's updates to it.`;
+}
+// The widget_id of the one site widget named exactly name; 0 when none or more than one has it. master: only BD's widget has it.
+function wcOwn(r, name) {
+  const b = r && r.status === 200 ? r.body : null;
+  if (!b || typeof b !== "object" || !(b.status === "success" || / not found$/.test(String(b.message)))) return null;
+  const rows = Array.isArray(b.message) ? b.message : [];
+  const site = rows.filter((w) => w && w.widget_name === name && w.widget_id && !udsYes(w.is_default));
+  return { id: site.length === 1 ? Number(site[0].widget_id) : 0, many: site.length > 1, master: !site.length && rows.some((w) => w && w.widget_name === name && udsYes(w.is_default)) };
 }
 function wcPick(r, name) {
   const b = r && r.status === 200 ? r.body : null;
@@ -6773,7 +6789,8 @@ const POST_TYPE_LEAN_INCLUDE_FLAGS = [
 // Aligned with `WRITE_KEEP_SETS.updatePostType` plus 4 fields the read flow
 // needs to route content-creation skills (feature_categories for category
 // validation, type_of_feature + is_event_feature for event-post discovery,
-// is_digital_product for product discovery). Everything else (h1, h2, icon,
+// is_digital_product for product discovery) and profile_tab, the name shown
+// on member profiles. Everything else (h1, h2, icon,
 // sidebar configs, all per-page/per-tab settings, data_active, all flags
 // and toggles) routes through include_extras=1, or specific existing
 // include_code / include_post_comment_settings / include_review_notifications
@@ -6781,7 +6798,7 @@ const POST_TYPE_LEAN_INCLUDE_FLAGS = [
 const POST_TYPE_LEAN_ALWAYS_KEEP = [
   "data_id", "data_type", "system_name", "data_name", "data_filename", "form_name",
   "feature_categories", "type_of_feature", "is_event_feature", "is_digital_product",
-  "revision_timestamp",
+  "profile_tab", "revision_timestamp",
   // Wrapper-controlled opt-in bundles (gated by their specific flags)
   "search_results_div", "search_results_layout", "profile_results_layout",
   "profile_header", "profile_footer", "category_header", "category_footer", "comments_code",
@@ -6808,6 +6825,15 @@ const POST_TYPE_CODE_BUNDLE = [
   "category_footer",
   "comments_code",
 ];
+// The fields updatePostType `replace` edits: the templates, and the profile tab name, which can hold PHP.
+const POST_TYPE_REPLACE_FIELDS = [...POST_TYPE_CODE_BUNDLE, "profile_tab"];
+// data_categories.profile_tab is varchar(255), counted in characters. BD runs the value as code, so a cut one can break
+// member profiles.
+const PROFILE_TAB_MAX = 255;
+function profileTabTooLong(v) {
+  const n = v === undefined || v === null ? 0 : [...String(v)].length;
+  return n > PROFILE_TAB_MAX ? `Not saved: profile_tab would be ${n} characters and holds at most ${PROFILE_TAB_MAX}. Shorten it.` : "";
+}
 
 const POST_TYPE_REVIEW_NOTIFICATIONS = [
   "review_admin_notification_email",
@@ -6837,7 +6863,7 @@ function applyPostTypeLean(body, includeFlags) {
     // include_code / include_post_comment_settings / include_review_notifications
     // gates above still control their specific bundles; this is the
     // catch-all extras gate for everything else (h1, h2, icon,
-    // category_tab, profile_tab, per_page, sidebar configs, always_on,
+    // category_tab, per_page, sidebar configs, always_on,
     // distance_search, display flags, data_active, all toggles).
     if (!include.extras) {
       const keep = new Set(POST_TYPE_LEAN_ALWAYS_KEEP);
@@ -13165,6 +13191,8 @@ async function main() {
         const res = await widgetCustomize(config, cp.customize);
         return { content: [{ type: "text", text: JSON.stringify(res, null, 2) }], isError: res.status !== "success" };
       }
+      // The name a call without widget_id gave, said back with the id it was saved to (css_rules, replace and the name path below).
+      const _wcAsked = name === "updateWidget" && args && typeof args === "object" && (args.widget_id === undefined || args.widget_id === null || args.widget_id === "") && typeof args.widget_name === "string" ? args.widget_name.trim() : "";
       // With customize the name only says which BD widget to copy. Beside a widget_id BD reads it as a rename,
       // and a renamed widget drops off every page that prints it by name.
       if (name === "updateWidget" && args && typeof args === "object" && udsYes(args.customize) && /^\d+$/.test(String(args.widget_id ?? ""))) delete args.widget_name;
@@ -13173,6 +13201,8 @@ async function main() {
         if (cr.problems) return { content: [{ type: "text", text: JSON.stringify({ status: "refused", problems: cr.problems }) }], isError: true };
       }
       let _widgetReplace = null;
+      // The site widget a name without widget_id was saved to, said in the reply.
+      let _wcNamed = "";
       // An empty body is never sent (emptyBodyCheck); a call left with nothing to change is refused.
       let _emptyBodyNote = null;
       {
@@ -13191,8 +13221,23 @@ async function main() {
         _widgetReplace = rp.fields ? rp : null;
       } else if (name === "updateWidget" && args && typeof args === "object") {
         delete args.customize;
-        if (args.widget_id === undefined || args.widget_id === null || args.widget_id === "") return { content: [{ type: "text", text: JSON.stringify({ status: "refused", problems: [WC_NO_ID] }) }], isError: true };
+        if (args.widget_id === undefined || args.widget_id === null || args.widget_id === "") {
+          // Without an id, a name is the site's own widget only when exactly one site widget has it; it is never sent as a rename.
+          const wn = typeof args.widget_name === "string" ? args.widget_name.trim() : "";
+          // _clear_fields is already taken out of args here: a field cleared by name is a change too.
+          const change = (Array.isArray(clearFields) && clearFields.length > 0) || Object.keys(args).some((k) => k !== "widget_name" && k !== "widget_id" && args[k] !== "" && args[k] !== null && args[k] !== undefined);
+          if (!change) return { content: [{ type: "text", text: JSON.stringify({ status: "refused", problems: [WC_NO_ID] }) }], isError: true };
+          if (wn.toLowerCase() === WC_CAS.toLowerCase()) return { content: [{ type: "text", text: JSON.stringify({ status: "refused", problems: [WC_CAS_SAY] }) }], isError: true };
+          let r = null;
+          if (wn) { try { r = await makeRequest(config, "GET", "/api/v2/data_widgets/get", { property: "widget_name", property_value: wn, limit: 10 }, null); } catch { r = null; } }
+          const own = wn ? wcOwn(r, wn) : null;
+          if (!own || !own.id) return { content: [{ type: "text", text: JSON.stringify({ status: "refused", problems: [own && own.master ? wcNeeds(wn) : own && own.many ? wcMany(wn) : WC_NO_ID] }) }], isError: true };
+          args.widget_id = own.id;
+          _wcNamed = `${wn} (widget_id ${own.id})`;
+          delete args.widget_name;
+        }
       }
+      if (!_wcNamed && _wcAsked && /^\d+$/.test(String(args.widget_id ?? ""))) _wcNamed = `${_wcAsked} (widget_id ${args.widget_id})`;
       if (name === "renderWidget") await flushPendingRefresh(config);
       else if (name === "refreshSiteCache") await supersedePendingRefresh(config, args && typeof args === "object" && args.scope ? String(args.scope) : "");
       if ((name === "getWidget" || name === "renderWidget") && args && typeof args === "object") {
@@ -13213,6 +13258,10 @@ async function main() {
         const rp = await postTypeReplacePrepare(config, args);
         if (rp.problems) return { content: [{ type: "text", text: JSON.stringify({ status: "refused", problems: rp.problems }) }], isError: true };
         _widgetReplace = rp;
+      }
+      if (name === "updatePostType" && args && typeof args === "object") {
+        const why = profileTabTooLong(args.profile_tab);
+        if (why) return { content: [{ type: "text", text: JSON.stringify({ status: "refused", problems: [why] }) }], isError: true };
       }
       if (name === "createFormField" && args && typeof args === "object") {
         const why = await formFieldOnDefaultForm(config, args);
@@ -14048,6 +14097,7 @@ async function main() {
         if (off) result.body.message = off;
       }
       if (_emptyBodyNote && result.body && typeof result.body === "object" && result.body.status === "success") result.body.not_sent = _emptyBodyNote;
+      if (_wcNamed && result.body && typeof result.body === "object" && result.body.status === "success") result.body.saved_widget = _wcNamed;
       if (_widgetReplace && result.body && typeof result.body === "object" && result.body.status === "success") {
         const drop = (row) => { if (row && typeof row === "object") for (const f of _widgetReplace.drop || _widgetReplace.fields) delete row[f]; };
         if (Array.isArray(result.body.message)) result.body.message.forEach(drop);

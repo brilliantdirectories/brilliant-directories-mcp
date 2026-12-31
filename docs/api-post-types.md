@@ -26,7 +26,7 @@ Returns the custom fields configured for a specific post type form.
 `PUT /api/v2/data_categories/update`
 
 **Required:** `data_id`
-**Optional:** `category_tab`, `per_page`, any post type field
+**Optional:** `profile_tab` (tab name on member profiles and in the Global Website Search and Personal Post Feed add-ons; at most 255 characters; can hold code, change a label with `replace`), `category_tab` (tab name on the built-in search page with several post types), `per_page`, any post type field
 
 ### 6. Delete Post Type
 `DELETE /api/v2/data_categories/delete`
