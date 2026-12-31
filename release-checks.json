@@ -64,6 +64,11 @@
       "green": "2026-12-31",
       "check": "tools npm=181 worker=181; rejection probes=177; mismatches=0",
       "log_sha256": "64a168e11bd2"
+    },
+    "6.59.831": {
+      "green": "2026-12-31",
+      "check": "tools npm=181 worker=181; rejection probes=177; mismatches=0",
+      "log_sha256": "64a168e11bd2"
     }
   },
   "worker": {}
