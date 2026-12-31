@@ -7514,8 +7514,8 @@ function applyMenuItemLean(body, includeFlags, single, args) {
 // sites using photos as a shop catalog.
 const PHOTO_LEAN_INCLUDE_FLAGS = ["include_marketplace"];
 const PHOTO_LEAN_ALWAYS_KEEP = [
-  "photo_id", "user_id", "group_id", "file", "original_image_url", "title",
-  "order", "status", "image_imported", "revision_timestamp",
+  "photo_id", "user_id", "group_id", "file", "file_main_full_url", "file_thumbnail_full_url",
+  "original_image_url", "title", "order", "status", "revision_timestamp",
 ];
 const PHOTO_MARKETPLACE_FIELDS = [
   "price", "manufacturer", "availability", "product_category",
@@ -7658,6 +7658,42 @@ function attachPublicUrl(body, toolName, domain) {
     }
   };
   Array.isArray(body.message) ? body.message.forEach(set) : set(body.message);
+}
+
+// Ready image addresses on photo rows. A bare file name in `file` is served from a folder chosen by the photo's kind, so
+// an address built from the name alone guesses the folder and can 404. Album photos carry the platform's own
+// file_main_full_url / file_thumbnail_full_url (filled here when a list read came without them); a member's photos,
+// logo and cover get file_full_url. The platform puts its folder in front of an empty or full-URL `file` too, which
+// serves nothing, so those album rows carry no address. image_imported is not shown on reads: 0 is the normal value
+// for an uploaded photo.
+const MEMBER_PHOTO_FOLDER = { photo: "/pictures/profile/", logo: "/logos/profile/", cover_photo: "/covers/profile/" };
+function attachPhotoUrls(body, toolName, domain) {
+  if (!domain || !body || typeof body !== "object" || !body.message) return;
+  const base = domain.replace(/\/+$/, "");
+  const bare = (f) => typeof f === "string" && f !== "" && !/[\/\\]/.test(f);
+  // A name goes into the address the way a browser reads it: a space, # or ? is escaped, an escape already there is kept.
+  const inUrl = (f) => f.replace(/%(?![0-9a-f]{2})/gi, "%25").replace(/[ "'#()<>?]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
+  const album = (p) => {
+    if (!p || typeof p !== "object") return;
+    if (!bare(p.file)) { delete p.file_main_full_url; delete p.file_thumbnail_full_url; return; }
+    const set = (field, dir) => {
+      const sent = p[field];
+      if (!sent) p[field] = base + dir + inUrl(p.file);
+      else if (typeof sent === "string" && sent.endsWith("/" + p.file)) p[field] = sent.slice(0, -p.file.length) + inUrl(p.file);
+    };
+    set("file_main_full_url", "/photos/main/");
+    set("file_thumbnail_full_url", "/photos/display/");
+  };
+  const member = (p) => {
+    const dir = p && typeof p === "object" ? MEMBER_PHOTO_FOLDER[p.type] : undefined;
+    if (dir && bare(p.file)) p.file_full_url = base + dir + inUrl(p.file);
+  };
+  for (const r of Array.isArray(body.message) ? body.message : [body.message]) {
+    if (!r || typeof r !== "object") continue;
+    if (PHOTO_READ_TOOLS.has(toolName)) album(r);
+    if (Array.isArray(r.users_portfolio)) r.users_portfolio.forEach(album);
+    if (Array.isArray(r.photos_schema)) r.photos_schema.forEach(member);
+  }
 }
 
 // Apply ONLY to success responses. Errors pass through untouched so the
@@ -13942,6 +13978,7 @@ async function main() {
         else if (name === "getSiteInfo") result.body = alignSiteInfoScheme(applySiteInfoNow(result.body), config.apiUrl);
         else if (WRITE_KEEP_SETS[name]) result.body = applyWriteLean(name, result.body, Object.keys(bodyParams || {}).concat(Object.keys(eavQueued || {})));
         attachPublicUrl(result.body, name, config.apiUrl);
+        attachPhotoUrls(result.body, name, config.apiUrl);
 
         // Default-deny reserved data_types on listPostTypes / getPostType.
         // Caller opts in via explicit data_type=<value> (single or comma-list).

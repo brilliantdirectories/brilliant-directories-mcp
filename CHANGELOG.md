@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.829] - 2026-12-30
+
+### Fixed
+
+- Photo reads give ready image addresses. `listMultiImagePostPhotos`, `getMultiImagePostPhoto` and the photos inside an album post carry `file_main_full_url` and `file_thumbnail_full_url`; a member's photo, logo and cover carry `file_full_url`. A photo whose image is not stored on the site carries no address. A space, `#` or `?` in a file name is escaped in the address.
+- `createMultiImagePost`, `updateMultiImagePost`, `updateMultiImagePostPhoto`: whether an album photo was imported is read from its `file`. An empty `file` can still be importing, or belong to a photo recorded by its address only (`createMultiImagePostPhoto`), so a photo is never deleted on that sign alone.
+
 ## [6.59.828] - 2026-12-30
 
 ### Added
